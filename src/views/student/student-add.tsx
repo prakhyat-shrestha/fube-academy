@@ -2,7 +2,7 @@
 
 // React Imports
 import { useEffect, useState } from 'react'
-import type { ClassType, SyntheticEvent } from 'react'
+import type { SyntheticEvent } from 'react'
 
 // MUI Imports
 import Card from '@mui/material/Card'
@@ -25,8 +25,6 @@ import { studentTypes } from '@/types/student'
 import { ParentsTypes } from '@/types/parents'
 import { ClassTypes, SecTypes } from '@/types/class'
 import {
-  Autocomplete,
-  MenuList,
   Paper,
   styled,
   Table,
@@ -77,7 +75,9 @@ const studentInitialForm: Partial<studentTypes> = {
   vehicleNumber: '',
   dormitoryName: '',
   roomNumber: '',
-  parentId: undefined
+  parentId: undefined,
+  activeStatus: 'true',
+  inActiveReason: ''
 }
 
 const AddStudent = () => {
@@ -90,11 +90,7 @@ const AddStudent = () => {
   const { classes, listOfClass } = useClassStore()
   const { student, isLoading, addStudent, listOfStudent, updateStudent } = useStudentStore()
 
-  const { searchParents, listOfParents, updateParents, addParents, parents } = useParentsStore()
-  // const handleClickShowPassword = () => setFormData(show => ({ ...show, isPasswordShown: !show.isPasswordShown }))
-
-  // const handleClickShowConfirmPassword = () =>
-  //   setFormData(show => ({ ...show, setIsConfirmPasswordShown: !show.setIsConfirmPasswordShown }))
+  const { listOfParents, parents } = useParentsStore()
   const idFromUrl = searchParams.get('id')
   useEffect(() => {
     listOfClass()
@@ -143,7 +139,8 @@ const AddStudent = () => {
       vehicleNumber: editStudent.vehicleNumber,
       dormitoryName: editStudent.dormitoryName,
       roomNumber: editStudent.roomNumber,
-      parentId: editStudent.parentId
+      parentId: editStudent.parentId,
+      activeStatus: editStudent.activeStatus
     })
   }, [idFromUrl, student])
 
@@ -289,6 +286,29 @@ const AddStudent = () => {
                     onChange={e => setFormData({ ...formData, group: e.target.value })}
                   />
                 </Grid>
+                <Grid item xs={12} sm={6}>
+                  <CustomTextField
+                    select
+                    fullWidth
+                    label='Active Status'
+                    value={String(formData.activeStatus ?? false)}
+                    onChange={e => setFormData({ ...formData, activeStatus: e.target.value, inActiveReason: '' })}
+                  >
+                    <MenuItem value='true'>True</MenuItem>
+                    <MenuItem value='false'>False</MenuItem>
+                  </CustomTextField>
+                </Grid>
+
+                {String(formData.activeStatus) === 'false' && (
+                  <Grid item xs={12} sm={6}>
+                    <CustomTextField
+                      fullWidth
+                      label='Inactive Reason'
+                      value={formData.inActiveReason ?? ''}
+                      onChange={e => setFormData({ ...formData, inActiveReason: e.target.value })}
+                    />
+                  </Grid>
+                )}
               </Grid>
 
               <CardActions>

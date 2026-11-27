@@ -10,16 +10,50 @@ import CheckSharpIcon from '@mui/icons-material/CheckSharp'
 import { TextField, InputAdornment } from '@mui/material'
 import SearchSharpIcon from '@mui/icons-material/SearchSharp'
 import ButtonGroup from '@mui/material/ButtonGroup'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { Icon } from '@iconify/react/dist/iconify.js'
-import { createTheme } from '@mui/material/styles'
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
+import { useContentTypesStore } from '@/stores/contentTypesStore'
+import { contentTypesTypes } from '@/types/contentTypes'
 
 const ContentTypeLayout = () => {
   const textFieldRef = useRef<HTMLInputElement>(null)
+
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [formData, setFormData] = useState<Partial<contentTypesTypes>>({})
+  const [searchResults, setSearchResults] = useState<contentTypesTypes[] | null>(null)
+
+  const {
+    addContentTypes,
+    listOfContentTypes,
+    updateContentTypes,
+    deleteContentTypes,
+    searchContentTypes,
+    isLoading,
+    contentTypes,
+    pagination
+  } = useContentTypesStore()
+
+  const { page = 1, limit, total, totalPages } = pagination
+
+  const startEntry = total === 0 ? 0 : (page - 1) * limit + 1
+  const endEntry = Math.min(page * limit, total)
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage < 1 || newPage > totalPages || newPage === page) return
+    listOfContentTypes(newPage)
+  }
+
+  const getPageNumber = () => {
+    const windowSize = 5
+    let start = Math.max(1, page - Math.floor(windowSize / 2))
+    const end = Math.min(totalPages, start + windowSize - 1)
+    start = Math.max(1, end - windowSize + 1)
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i)
+  }
 
   const handleFocus = () => {
     if (textFieldRef.current) {
@@ -33,13 +67,69 @@ const ContentTypeLayout = () => {
     }
   }
 
-  const theme = createTheme({
-    palette: {
-      primary: {
-        main: '#1976d2'
-      }
+  //getting content type list
+  React.useEffect(() => {
+    listOfContentTypes(page, 10)
+  }, [listOfContentTypes])
+
+  const resetForm = () => {
+    setEditingId(null)
+    setFormData({})
+  }
+
+  const handleContentType = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault()
+
+    if (!formData.name?.trim()) {
+      alert('Please enter name')
+      return
     }
-  })
+
+    const payload: Partial<contentTypesTypes> = {
+      name: formData.name.trim(),
+      description: formData.description?.trim() || undefined
+    }
+
+    if (editingId !== null) {
+      await updateContentTypes(editingId, payload)
+    } else {
+      await addContentTypes(payload)
+    }
+    resetForm()
+    setSearchResults(null)
+  }
+
+  const handleEdit = (ct: contentTypesTypes) => {
+    setEditingId(ct.id)
+    setFormData({
+      name: ct.name,
+      description: ct.description ?? ''
+    })
+  }
+
+  const handleDelete = async (id: number) => {
+    if (!window.confirm('Are you sure you want to delete this content type?')) return
+    await deleteContentTypes(id)
+    setSearchResults(null)
+  }
+
+  // search on Enter key; clearing the field shows the full list again
+  const handleSearchKeyDown = async (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Enter') return
+    const value = textFieldRef.current?.value.trim() ?? ''
+    if (!value) {
+      setSearchResults(null)
+      return
+    }
+    const results = await searchContentTypes(value)
+    setSearchResults(results ?? [])
+  }
+
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.value === '') setSearchResults(null)
+  }
+
+  const rows = searchResults ?? contentTypes ?? []
 
   return (
     <>
@@ -67,28 +157,46 @@ const ContentTypeLayout = () => {
           <Card sx={{ width: 280, height: 325 }}>
             <CardContent>
               <Typography variant='h6' component='h3'>
-                Add Content Type
+                {editingId !== null ? 'Edit Content Type' : 'Add Content Type'}
               </Typography>
               <Typography variant='body2' component='div'>
-                <CustomTextField required label='NAME' style={{ marginTop: 20 }} />
+                <CustomTextField
+                  required
+                  label='NAME'
+                  value={formData.name ?? ''}
+                  onChange={(e: any) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                  style={{ marginTop: 20 }}
+                />
               </Typography>
               <Typography variant='body2' component='div'>
-                <CustomTextField label='DESCRIPTION' multiline rows={3} style={{ marginTop: 20 }} />
+                <CustomTextField
+                  label='DESCRIPTION'
+                  multiline
+                  rows={3}
+                  value={formData.description ?? ''}
+                  onChange={(e: any) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                  style={{ marginTop: 20 }}
+                />
               </Typography>
             </CardContent>
             <CardActions style={{ display: 'flex', justifyContent: 'center' }}>
-              <Button variant='contained'>
+              <Button variant='contained' onClick={handleContentType} disabled={isLoading}>
                 <CheckSharpIcon style={{ marginRight: 5 }} />
-                SAVE
+                {editingId !== null ? 'UPDATE' : 'SAVE'}
               </Button>
+              {editingId !== null && (
+                <Button variant='outlined' color='secondary' onClick={resetForm}>
+                  Cancel
+                </Button>
+              )}
             </CardActions>
           </Card>
         </div>
 
         {/* Content Type list 2nd card */}
         <div className='contentList mt-4 mx-6' style={{ flex: 1 }}>
-          <Card sx={{ width: '102.65%', height: 370 }}>
-            <CardContent>
+          <Card sx={{ width: '100%', height: 'calc(100vh - 155px)', display: 'flex', flexDirection: 'column' }}>
+            <CardContent sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <Typography variant='h6' component='h3' style={{ flex: 1, marginRight: '16%' }}>
                   Content Type List
@@ -101,6 +209,8 @@ const ContentTypeLayout = () => {
                     inputRef={textFieldRef}
                     onFocus={handleFocus}
                     onBlur={handleBlur}
+                    onKeyDown={handleSearchKeyDown}
+                    onChange={handleSearchChange}
                     InputProps={{
                       startAdornment: (
                         <InputAdornment position='start'>
@@ -156,7 +266,7 @@ const ContentTypeLayout = () => {
                 </div>
               </div>
               {/* Table */}
-              <div style={{ marginTop: '20px' }}>
+              <div style={{ marginTop: '20px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr>
@@ -166,7 +276,7 @@ const ContentTypeLayout = () => {
                           textAlign: 'left',
                           backgroundColor: 'lightgray',
                           borderRadius: '5px 0 0 5px',
-                          position: 'relative' // Required for rounded corners
+                          position: 'relative'
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center' }}>
@@ -202,33 +312,32 @@ const ContentTypeLayout = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td style={{ padding: '8px' }}>Sample Name 1</td>
-                      <td style={{ padding: '8px' }}>Sample Description 1</td>
-                      <td style={{ padding: '8px' }}>
-                        <Button variant='outlined' size='small' style={{ borderRadius: '20px' }}>
-                          SELECT <ArrowDownwardIcon />
-                        </Button>
-                      </td>
-                    </tr>
-                    <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td style={{ padding: '8px' }}>Sample Name 2</td>
-                      <td style={{ padding: '8px' }}>Sample Description 2</td>
-                      <td style={{ padding: '8px' }}>
-                        <Button variant='outlined' size='small' style={{ borderRadius: '20px' }}>
-                          SELECT <ArrowDownwardIcon />
-                        </Button>
-                      </td>
-                    </tr>
-                    <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td style={{ padding: '8px' }}>Sample Name 3</td>
-                      <td style={{ padding: '8px' }}>Sample Description 3</td>
-                      <td style={{ padding: '8px' }}>
-                        <Button variant='outlined' size='small' style={{ borderRadius: '20px' }}>
-                          SELECT <ArrowDownwardIcon />
-                        </Button>
-                      </td>
-                    </tr>
+                    {rows.map((ct: contentTypesTypes) => (
+                      <tr key={ct.id} style={{ borderBottom: '1px solid #ddd' }}>
+                        <td style={{ padding: '8px' }}>{ct.name}</td>
+                        <td style={{ padding: '8px' }}>{ct.description || '-'}</td>
+                        <td style={{ padding: '8px' }}>
+                          <Button
+                            variant='outlined'
+                            size='small'
+                            onClick={() => handleEdit(ct)}
+                            disabled={isLoading}
+                            style={{ borderRadius: '20px' }}
+                          >
+                            EDIT <ArrowDownwardIcon />
+                          </Button>
+                          <Button
+                            className='m-3 bg-red-300'
+                            size='small'
+                            onClick={() => handleDelete(ct.id)}
+                            disabled={isLoading}
+                            style={{ borderRadius: '20px' }}
+                          >
+                            DELETE <ArrowDownwardIcon />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -236,7 +345,9 @@ const ContentTypeLayout = () => {
             {/* Pagination */}
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px' }}>
               <Typography variant='body2' style={{ marginLeft: '16px' }}>
-                Showing 1 to 3 of 3 entries
+                {searchResults
+                  ? `Found ${searchResults.length} entries`
+                  : `Showing ${startEntry} to ${endEntry} of ${total} entries`}
               </Typography>
               <div
                 style={{
@@ -250,6 +361,8 @@ const ContentTypeLayout = () => {
                 <Button
                   title='Previous'
                   size='small'
+                  onClick={() => handlePageChange(page - 1)}
+                  disabled={page <= 1 || isLoading || !!searchResults}
                   style={{
                     color: 'black',
                     marginRight: '10px',
@@ -261,21 +374,23 @@ const ContentTypeLayout = () => {
                 >
                   <ArrowBackIcon style={{ fontSize: '16px' }} />
                 </Button>
-                <Typography
-                  variant='body2'
-                  sx={{
-                    color: 'white',
-                    padding: '4px 16px',
-                    borderRadius: '4px',
-                    background: theme.palette.primary.main,
-                    cursor: 'pointer'
-                  }}
-                >
-                  1
-                </Typography>
+                {getPageNumber().map(p => (
+                  <Button
+                    key={p}
+                    size='small'
+                    variant={p === page ? 'contained' : 'text'}
+                    onClick={() => handlePageChange(p)}
+                    disabled={isLoading || !!searchResults}
+                    style={{ minWidth: '32px', padding: '4px 8px' }}
+                  >
+                    {p}
+                  </Button>
+                ))}
                 <Button
                   size='small'
                   title='Next'
+                  onClick={() => handlePageChange(page + 1)}
+                  disabled={page >= totalPages || isLoading || !!searchResults}
                   style={{
                     color: 'black',
                     marginLeft: '10px',

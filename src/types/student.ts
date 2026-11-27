@@ -35,10 +35,11 @@ export interface studentTypes {
   vehicleNumber: string
   dormitoryName: string
   roomNumber: string
-  activeStatus: boolean
+  activeStatus: string
   parentId: number
   classSection: ClassSectionTypes
   parents: ParentsTypes
+  inActiveReason: string
 }
 
 export interface ClassSectionTypes {

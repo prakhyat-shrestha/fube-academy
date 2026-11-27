@@ -130,8 +130,20 @@ const VerticalMenu = ({ dictionary, scrollMenu }: Props) => {
           <MenuItem href={'/videoList'}>Video List</MenuItem>
         </SubMenu>
         <SubMenu label={dictionary['navigation'].student} icon={<i className='tabler-user-square' />}>
+          <MenuItem href={`/studentCategory`}>Student Category</MenuItem>
           <MenuItem href={`/studentAdd`}>Add Student</MenuItem>
           <MenuItem href={`/studentLi`}>Student List</MenuItem>
+          <MenuItem href={`/multiClassStudent`}>Multi Class Student</MenuItem>
+          <MenuItem href={`/deleteStudentRecord`}>Delete Student Record</MenuItem>
+          <MenuItem href={`/unAssignedStudent`}>Unassigned Student</MenuItem>
+          <MenuItem href={`/studentAttendance`}>Student Attendance</MenuItem>
+          <MenuItem href={`/studentGroup`}>Student Group</MenuItem>
+          <MenuItem href={`/studentPromote`}>Student Promote</MenuItem>
+          <MenuItem href={`/disableStudents`}>Disable Students</MenuItem>
+          <MenuItem href={`/subjectWiseAttendance`}>Subject wise Attendance</MenuItem>
+          <MenuItem href={`/studentExport`}>Student Export</MenuItem>
+          <MenuItem href={`/smsSendingTime`}>SMS Sending Time</MenuItem>
+          <MenuItem href={`/studentSettings`}>Student Settings</MenuItem>
         </SubMenu>
         <SubMenu label={dictionary['navigation'].behaviourRecords} icon={<i className='tabler-clipboard-list' />}>
           <MenuItem href={'/incidents'}>Incidents</MenuItem>

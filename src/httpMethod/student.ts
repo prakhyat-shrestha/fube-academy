@@ -44,7 +44,8 @@ const getData = (formData: Partial<studentTypes>) => {
     dormitoryName: formData.dormitoryName,
     roomNumber: formData.roomNumber,
     activeStatus: formData.activeStatus,
-    parentId: formData.parentId
+    parentId: formData.parentId,
+    inActiveReason: formData.inActiveReason
   }
 }
 
@@ -52,6 +53,19 @@ export const listStudent = async (page: number, limit: number) => {
   try {
     const res = await instance({
       url: '/studentInfo',
+      method: 'GET',
+      params: { page, limit }
+    })
+    return res.data
+  } catch (err: any) {
+    throw new Error(getErrorMessage(err))
+  }
+}
+
+export const showDeletedStudents = async (page: number, limit: number) => {
+  try {
+    const res = await instance({
+      url: '/studentInfo/showDeletedStudents',
       method: 'GET',
       params: { page, limit }
     })

@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { lessonFormTypes, lessonTypes } from '@/types/lesson'
+import { lessonTypes } from '@/types/lesson'
 import { PaginationTypes } from '@/types/paginationTypes'
-import { addLesson, deleteLesson, getLessonById, listLesson, searchLesson, updateLesson } from '@/httpMethod/lesson'
+import { addLesson, deleteLesson, listLesson, searchLesson, updateLesson } from '@/httpMethod/lesson'
 import { alertSuccess, errorMessage } from '@/views/errorHandling/error'
 
 interface lessonState {
@@ -11,9 +11,8 @@ interface lessonState {
   pagination: PaginationTypes
 
   listOfLesson: (page?: number, limit?: number) => Promise<void>
-  getLessonById: (id: number) => Promise<lessonTypes | undefined>
-  addLesson: (formData: Partial<lessonFormTypes>) => Promise<void>
-  updateLesson: (id: number, formData: Partial<lessonFormTypes>) => Promise<void>
+  addLesson: (formData: Partial<lessonTypes>) => Promise<void>
+  updateLesson: (id: number, formData: Partial<lessonTypes>) => Promise<void>
   deleteLesson: (id: number) => Promise<void>
   searchLesson: (search: string) => Promise<lessonTypes[] | undefined>
 }
@@ -29,17 +28,6 @@ export const useLessonStore = create<lessonState>()(
         try {
           const res = await listLesson(page, limit)
           set({ isLoading: false, lesson: res.data, pagination: res.pagination })
-        } catch (err: any) {
-          set({ isLoading: false })
-          errorMessage(err?.message || 'Something went wrong')
-        }
-      },
-      getLessonById: async id => {
-        set({ isLoading: true })
-        try {
-          const res = await getLessonById(id)
-          set({ isLoading: false })
-          return res.data
         } catch (err: any) {
           set({ isLoading: false })
           errorMessage(err?.message || 'Something went wrong')

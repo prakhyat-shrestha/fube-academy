@@ -1,4 +1,4 @@
-import { addStudent, deleteStudent, listStudent, updateStudent } from '@/httpMethod/student'
+import { addStudent, deleteStudent, listStudent, showDeletedStudents, updateStudent } from '@/httpMethod/student'
 import { PaginationTypes } from '@/types/paginationTypes'
 import { studentTypes } from '@/types/student'
 import { alertSuccess, errorMessage } from '@/views/errorHandling/error'
@@ -8,6 +8,7 @@ import { persist } from 'zustand/middleware'
 
 interface studentState {
   student: studentTypes[]
+  deletedStudents: studentTypes[]
   isLoading: boolean
   pagination: PaginationTypes
 
@@ -15,12 +16,14 @@ interface studentState {
   addStudent: (formData: Partial<studentTypes>) => Promise<void>
   updateStudent: (id: number, formData: Partial<studentTypes>) => Promise<void>
   deleteStudent: (id: number) => Promise<void>
+  showDeletedStudents: (page?: number, limit?: number) => Promise<void>
 }
 
 export const useStudentStore = create<studentState>()(
   persist(
     (set, get) => ({
       student: [],
+      deletedStudents: [],
       isLoading: false,
       pagination: { page: 1, limit: 100, total: 0, totalPages: 1 },
 
@@ -70,6 +73,17 @@ export const useStudentStore = create<studentState>()(
         } catch (err: any) {
           set({ isLoading: false })
           errorMessage(err?.message || 'Something went wrong')
+        }
+      },
+      showDeletedStudents: async (page = get().pagination.page, limit = get().pagination.limit) => {
+        set({ isLoading: true })
+        try {
+          const res = await showDeletedStudents(page, limit)
+          set({ isLoading: false, pagination: res.pagination, deletedStudents: res.data })
+          return res
+        } catch (err: any) {
+          set({ isLoading: false })
+          errorMessage(err?.message || 'Something went wrong.')
         }
       }
     }),

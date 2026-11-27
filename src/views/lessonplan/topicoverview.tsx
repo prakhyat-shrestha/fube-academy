@@ -12,8 +12,6 @@ import {
   DialogContentText,
   DialogActions,
   IconButton,
-  FormControlLabel,
-  Switch,
   Chip,
   Box
 } from '@mui/material'
@@ -35,15 +33,23 @@ import { useStaffStore } from '@/stores/staffStore'
 import { useClassStore } from '@/stores/classStore' // assumed path/name
 import { useSubjectStore } from '@/stores/subjectStore' // assumed path/name
 import { useLessonStore } from '@/stores/lessonStore'
-import { lessonTypes, Status } from '@/types/lesson'
+import { lessonTypes, TopicStatus } from '@/types/lesson'
 import { errorMessage } from '@/views/errorHandling/error'
 
 interface TopicRowInput {
+  id?: number
   topicName: string
   description: string
+  status: TopicStatus
+  completedDate: string
 }
 
-const emptyTopic = (): TopicRowInput => ({ topicName: '', description: '' })
+const emptyTopic = (): TopicRowInput => ({
+  topicName: '',
+  description: '',
+  status: 'INCOMPLETE',
+  completedDate: ''
+})
 
 const ROWS_PER_PAGE = 10
 
@@ -54,13 +60,12 @@ const thStyle = (extra: React.CSSProperties = {}): React.CSSProperties => ({
   ...extra
 })
 
-const STATUS_OPTIONS: { value: Status; label: string; color: 'success' | 'info' | 'warning' }[] = [
+const TOPIC_STATUS_OPTIONS: { value: TopicStatus; label: string; color: 'success' | 'warning' }[] = [
   { value: 'COMPLETED', label: 'Completed', color: 'success' },
-  { value: 'PARTIAL_COMPLETED', label: 'Partial Completed', color: 'info' },
   { value: 'INCOMPLETE', label: 'Incomplete', color: 'warning' }
 ]
 
-const getStatusMeta = (s: Status) => STATUS_OPTIONS.find(o => o.value === s) ?? STATUS_OPTIONS[2]
+const getTopicStatusMeta = (s: TopicStatus) => TOPIC_STATUS_OPTIONS.find(o => o.value === s) ?? TOPIC_STATUS_OPTIONS[1]
 
 // timeZone UTC so '2026-11-11T00:00:00.000Z' never shifts to the previous day
 const formatDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC' }) : '—')
@@ -71,6 +76,7 @@ const TopicOverviewLayout = () => {
   const { classes, listOfClass } = useClassStore()
   const { subject, listOfSubject } = useSubjectStore()
   const { lesson, isLoading, listOfLesson, addLesson, updateLesson, deleteLesson } = useLessonStore()
+  const { Staff, listOfStaff } = useStaffStore()
 
   // ---------- Filters ----------
   const [classId, setClassId] = useState<number | ''>('')
@@ -79,9 +85,6 @@ const TopicOverviewLayout = () => {
   const [applied, setApplied] = useState<{ classSectionId: number; subjectId: number } | null>(null)
   const [quickSearch, setQuickSearch] = useState('')
   const [page, setPage] = useState(1)
-  const { Staff, listOfStaff } = useStaffStore()
-  const [completedDate, setCompletedDate] = useState('')
-  const [staffId, setStaffId] = useState<number | ''>('')
 
   // ---------- Add / Edit dialog ----------
   const [open, setOpen] = useState(false)
@@ -90,7 +93,7 @@ const TopicOverviewLayout = () => {
   const [dClassSectionId, setDClassSectionId] = useState<number | ''>('')
   const [dSubjectId, setDSubjectId] = useState<number | ''>('')
   const [lessonName, setLessonName] = useState('')
-  const [status, setStatus] = useState<Status>('INCOMPLETE')
+  const [staffId, setStaffId] = useState<number | ''>('')
   const [topics, setTopics] = useState<TopicRowInput[]>([emptyTopic()])
 
   // ---------- Delete dialog ----------
@@ -128,9 +131,8 @@ const TopicOverviewLayout = () => {
           !q ||
           l.lessonName.toLowerCase().includes(q) ||
           (l.staff?.name ?? '').toLowerCase().includes(q) ||
-          l.topic.some(
-            t => t.topicName.toLowerCase().includes(q) || (t.description?.description ?? '').toLowerCase().includes(q)
-          )
+          // CHANGED: description is now a plain string
+          l.topic.some(t => t.topicName.toLowerCase().includes(q) || (t.description ?? '').toLowerCase().includes(q))
       )
   }, [lesson, applied, quickSearch])
 
@@ -147,11 +149,9 @@ const TopicOverviewLayout = () => {
     setDClassSectionId(classSectionId)
     setDSubjectId(subjectId)
     setLessonName('')
-    setStatus('INCOMPLETE')
+    setStaffId('')
     setTopics([emptyTopic()])
     setOpen(true)
-    setCompletedDate('')
-    setStaffId('')
   }
 
   const openEditDialog = (l: lessonTypes) => {
@@ -160,15 +160,19 @@ const TopicOverviewLayout = () => {
     setDClassSectionId(l.classSectionId)
     setDSubjectId(l.subjectId)
     setLessonName(l.lessonName)
-    setStatus(l.status)
+    setStaffId(l.staffId ?? '')
     setTopics(
       l.topic.length > 0
-        ? l.topic.map(t => ({ topicName: t.topicName, description: t.description?.description ?? '' }))
+        ? l.topic.map(t => ({
+            id: t.id,
+            topicName: t.topicName,
+            description: t.description ?? '', // CHANGED: plain string
+            status: t.status,
+            completedDate: t.completedDate ? t.completedDate.slice(0, 10) : ''
+          }))
         : [emptyTopic()]
     )
     setOpen(true)
-    setCompletedDate(l.completedDate ? l.completedDate.slice(0, 10) : '')
-    setStaffId(l.staffId ?? '')
   }
 
   const updateTopic = (i: number, key: keyof TopicRowInput, value: string) =>
@@ -180,24 +184,36 @@ const TopicOverviewLayout = () => {
   const handleSubmit = async () => {
     if (!lessonName.trim()) return errorMessage('Lesson name is required.')
     if (dClassSectionId === '' || dSubjectId === '') return errorMessage('Select class, section and subject.')
+    if (staffId === '') return errorMessage('Teacher is required.')
 
     const filled = topics.filter(t => t.topicName.trim())
-    const isIncomplete = status === 'INCOMPLETE'
 
-    const payload = {
+    // shaped as Partial<lessonTypes>; httpMethod's getFormData maps it for the API
+    const payload: Partial<lessonTypes> = {
       lessonName: lessonName.trim(),
       classSectionId: dClassSectionId,
       subjectId: dSubjectId,
-      status,
-      completedDate: isIncomplete || !completedDate ? null : completedDate,
-      staffId: isIncomplete || staffId === '' ? null : staffId,
-      topicName: filled.map(t => t.topicName.trim()),
-      description: filled.map(t => t.description.trim())
+      staffId,
+      topic: filled.map(t => ({
+        id: t.id ?? 0,
+        lessonId: editingId ?? 0,
+        topicName: t.topicName.trim(),
+        status: t.status,
+        completedDate: t.status === 'COMPLETED' && t.completedDate ? t.completedDate : null,
+        description: t.description.trim() || null // CHANGED: plain string or null
+      }))
     }
 
     if (editingId !== null) await updateLesson(editingId, payload)
     else await addLesson(payload)
 
+    // keep the table in sync with what was just saved, so the lesson never drops out of the filtered list
+    setClassId(dClassId)
+    setClassSectionId(dClassSectionId)
+    setSubjectId(dSubjectId)
+    setApplied({ classSectionId: dClassSectionId, subjectId: dSubjectId })
+    setQuickSearch('')
+    setPage(1)
     setOpen(false)
   }
 
@@ -370,27 +386,25 @@ const TopicOverviewLayout = () => {
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr>
-                    {['Lesson', 'Topics', 'Subject', 'Completed Date', 'Teacher', 'Status', 'Action'].map(
-                      (h, i, arr) => (
-                        <th
-                          key={h}
-                          style={thStyle({
-                            borderRadius: i === 0 ? '5px 0 0 5px' : i === arr.length - 1 ? '0 5px 5px 0' : undefined
-                          })}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center' }}>
-                            {h !== 'Action' && <ArrowDownwardIcon style={{ marginRight: '8px' }} />}
-                            <span>{h}</span>
-                          </div>
-                        </th>
-                      )
-                    )}
+                    {['Lesson', 'Topics', 'Subject', 'Teacher', 'Action'].map((h, i, arr) => (
+                      <th
+                        key={h}
+                        style={thStyle({
+                          borderRadius: i === 0 ? '5px 0 0 5px' : i === arr.length - 1 ? '0 5px 5px 0' : undefined
+                        })}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center' }}>
+                          {h !== 'Action' && <ArrowDownwardIcon style={{ marginRight: '8px' }} />}
+                          <span>{h}</span>
+                        </div>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
                   {pageRows.length === 0 ? (
                     <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td colSpan={7} style={{ padding: '8px', textAlign: 'center' }}>
+                      <td colSpan={5} style={{ padding: '8px', textAlign: 'center' }}>
                         {isLoading
                           ? 'Loading...'
                           : applied
@@ -404,7 +418,7 @@ const TopicOverviewLayout = () => {
                         {/* Lesson shown once */}
                         <td style={{ padding: '12px 8px', fontWeight: 600 }}>{l.lessonName}</td>
 
-                        {/* All topics of this lesson in one box */}
+                        {/* All topics of this lesson in one box, each with its own status and completed date */}
                         <td style={{ padding: '12px 8px' }}>
                           {l.topic.length === 0 ? (
                             '—'
@@ -418,12 +432,26 @@ const TopicOverviewLayout = () => {
                                     borderTop: i === 0 ? 'none' : '1px solid #ddd'
                                   }}
                                 >
-                                  <Typography variant='body2' sx={{ fontWeight: 500 }}>
-                                    {i + 1}. {t.topicName}
-                                  </Typography>
-                                  {t.description?.description && (
-                                    <Typography variant='caption' color='text.secondary'>
-                                      {t.description.description}
+                                  <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <Typography variant='body2' sx={{ fontWeight: 500, flex: 1 }}>
+                                      {i + 1}. {t.topicName}
+                                    </Typography>
+                                    <Chip
+                                      size='small'
+                                      label={getTopicStatusMeta(t.status).label}
+                                      color={getTopicStatusMeta(t.status).color}
+                                      variant='tonal'
+                                    />
+                                  </Box>
+                                  {/* CHANGED: description is a plain string */}
+                                  {t.description && (
+                                    <Typography variant='caption' color='text.secondary' display='block'>
+                                      {t.description}
+                                    </Typography>
+                                  )}
+                                  {t.completedDate && (
+                                    <Typography variant='caption' color='text.secondary' display='block'>
+                                      Completed: {formatDate(t.completedDate)}
                                     </Typography>
                                   )}
                                 </Box>
@@ -434,16 +462,7 @@ const TopicOverviewLayout = () => {
 
                         {/* Subject shown once */}
                         <td style={{ padding: '12px 8px' }}>{l.subject.name}</td>
-                        <td style={{ padding: '12px 8px' }}>{formatDate(l.completedDate)}</td>
                         <td style={{ padding: '12px 8px' }}>{l.staff?.name ?? '—'}</td>
-                        <td style={{ padding: '12px 8px' }}>
-                          <Chip
-                            size='small'
-                            label={getStatusMeta(l.status).label}
-                            color={getStatusMeta(l.status).color}
-                            variant='tonal'
-                          />
-                        </td>
 
                         <td style={{ padding: '8px', whiteSpace: 'nowrap' }}>
                           <IconButton size='small' title='Edit' onClick={() => openEditDialog(l)}>
@@ -549,42 +568,16 @@ const TopicOverviewLayout = () => {
                 value={lessonName}
                 onChange={e => setLessonName(e.target.value)}
               />
-
-              {status !== 'INCOMPLETE' && (
-                <div style={{ display: 'flex', gap: '20px' }}>
-                  <CustomTextField
-                    fullWidth
-                    type='date'
-                    label='COMPLETED DATE'
-                    value={completedDate}
-                    onChange={e => setCompletedDate(e.target.value)}
-                    InputLabelProps={{ shrink: true }}
-                  />
-                  <CustomTextField
-                    select
-                    fullWidth
-                    label='TEACHER'
-                    value={staffId}
-                    onChange={e => setStaffId(Number(e.target.value))}
-                  >
-                    {Staff.map(s => (
-                      <MenuItem key={s.id} value={s.id}>
-                        {s.name}
-                      </MenuItem>
-                    ))}
-                  </CustomTextField>
-                </div>
-              )}
               <CustomTextField
                 select
                 fullWidth
-                label='STATUS *'
-                value={status}
-                onChange={e => setStatus(e.target.value as Status)}
+                label='TEACHER *'
+                value={staffId}
+                onChange={e => setStaffId(Number(e.target.value))}
               >
-                {STATUS_OPTIONS.map(o => (
-                  <MenuItem key={o.value} value={o.value}>
-                    {o.label}
+                {Staff.map(s => (
+                  <MenuItem key={s.id} value={s.id}>
+                    {s.name}
                   </MenuItem>
                 ))}
               </CustomTextField>
@@ -592,7 +585,7 @@ const TopicOverviewLayout = () => {
 
             <Typography variant='subtitle1'>Topics</Typography>
             {topics.map((t, i) => (
-              <div key={i} style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
+              <div key={t.id ?? `new-${i}`} style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
                 <CustomTextField
                   fullWidth
                   label={`TOPIC ${i + 1}`}
@@ -605,6 +598,29 @@ const TopicOverviewLayout = () => {
                   value={t.description}
                   onChange={e => updateTopic(i, 'description', e.target.value)}
                 />
+                <CustomTextField
+                  select
+                  fullWidth
+                  label='STATUS'
+                  value={t.status}
+                  onChange={e => updateTopic(i, 'status', e.target.value)}
+                >
+                  {TOPIC_STATUS_OPTIONS.map(o => (
+                    <MenuItem key={o.value} value={o.value}>
+                      {o.label}
+                    </MenuItem>
+                  ))}
+                </CustomTextField>
+                {t.status === 'COMPLETED' && (
+                  <CustomTextField
+                    fullWidth
+                    type='date'
+                    label='COMPLETED DATE'
+                    value={t.completedDate}
+                    onChange={e => updateTopic(i, 'completedDate', e.target.value)}
+                    InputLabelProps={{ shrink: true }}
+                  />
+                )}
                 <IconButton onClick={() => removeTopic(i)} title='Remove topic' sx={{ mt: 5 }}>
                   <DeleteOutlineIcon />
                 </IconButton>

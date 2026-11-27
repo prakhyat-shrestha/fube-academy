@@ -9,7 +9,6 @@ const getFormData = (formData: Partial<lessonPlanTypes>) => {
   const data = new FormData()
   if (formData.lessonId !== undefined) data.append('lessonId', String(formData.lessonId))
   if (formData.topicId !== undefined) data.append('topicId', String(formData.topicId))
-  if (formData.descriptionId !== undefined) data.append('descriptionId', String(formData.descriptionId))
   if (formData.classRoutineId !== undefined) data.append('classRoutineId', String(formData.classRoutineId))
   if (formData.notes) data.append('notes', formData.notes)
   if (formData.staffId !== undefined) data.append('staffId', String(formData.staffId))

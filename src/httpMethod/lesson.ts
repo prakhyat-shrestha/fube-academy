@@ -1,25 +1,23 @@
 import instance from '@/axiosInstance/axiosInstance'
-import { lessonFormTypes } from '@/types/lesson'
+import { lessonTypes } from '@/types/lesson'
 
 const getErrorMessage = (error: any) => {
   return error?.response?.data?.message || 'something went wrong'
 }
 
-const getFormData = (formData: Partial<lessonFormTypes>) => {
-  const topicName = formData.topicName?.map(t => t.trim())
-
-  // keep description aligned with topicName by index (backend requires equal length)
-  const description = topicName ? topicName.map((_, i) => formData.description?.[i]?.trim() ?? '') : undefined
-
+const getFormData = (formData: Partial<lessonTypes>) => {
   return {
-    lessonName: formData.lessonName?.trim(),
+    lessonName: formData.lessonName,
     classSectionId: formData.classSectionId,
     subjectId: formData.subjectId,
-    status: formData.status,
-    completedDate: formData.completedDate,
     staffId: formData.staffId,
-    topicName,
-    description
+    topic: formData.topic?.map(t => ({
+      id: t.id || undefined, // existing topics keep their id, new ones (0) have none
+      topicName: t.topicName,
+      description: t.description,
+      status: t.status,
+      completedDate: t.completedDate
+    }))
   }
 }
 
@@ -36,19 +34,7 @@ export const listLesson = async (page: number, limit: number) => {
   }
 }
 
-export const getLessonById = async (id: number) => {
-  try {
-    const res = await instance({
-      url: `/lesson/${id}`,
-      method: 'GET'
-    })
-    return res.data
-  } catch (err: any) {
-    throw new Error(getErrorMessage(err))
-  }
-}
-
-export const addLesson = async (formData: Partial<lessonFormTypes>) => {
+export const addLesson = async (formData: Partial<lessonTypes>) => {
   try {
     const data = getFormData(formData)
     const res = await instance({
@@ -62,7 +48,7 @@ export const addLesson = async (formData: Partial<lessonFormTypes>) => {
   }
 }
 
-export const updateLesson = async (id: number, formData: Partial<lessonFormTypes>) => {
+export const updateLesson = async (id: number, formData: Partial<lessonTypes>) => {
   try {
     const data = getFormData(formData)
     const res = await instance({

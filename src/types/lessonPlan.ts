@@ -4,7 +4,6 @@ export interface lessonPlanTypes {
   id: number
   lessonId: number
   topicId: number
-  descriptionId: number
   notes: string | null
   staffId: number
   date: string
@@ -23,10 +22,6 @@ export interface lessonPlanTypes {
   topic?: {
     id: number
     topicName: string
-  }
-  description?: {
-    id: number
-    description: string
   }
   staff?: {
     id: number

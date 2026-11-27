@@ -67,7 +67,7 @@ interface DialogTypes {
   plan: lessonPlanTypes | null
 }
 
-const emptyForm = { lessonId: 0, topicId: 0, descriptionId: 0, notes: '', file: null as File | null }
+const emptyForm = { lessonId: 0, topicId: 0, notes: '', file: null as File | null }
 
 const LessonPlanLayout = () => {
   const { addLessonPlan, updateLessonPlan, deleteLessonPlan, searchLessonPlan, isLoading } = useLessonPlanStore()
@@ -127,7 +127,6 @@ const LessonPlanLayout = () => {
         ? {
             lessonId: plan.lessonId,
             topicId: plan.topicId,
-            descriptionId: plan.descriptionId,
             notes: plan.notes || '',
             file: null
           }
@@ -148,7 +147,6 @@ const LessonPlanLayout = () => {
     const payload: Partial<lessonPlanTypes> = {
       lessonId: form.lessonId,
       topicId: form.topicId,
-      descriptionId: form.descriptionId,
       notes: form.notes,
       staffId,
       date: `${toYMD(date)}T00:00:00.000Z`,
@@ -397,7 +395,7 @@ const LessonPlanLayout = () => {
             fullWidth
             label='SELECT LESSON*'
             value={form.lessonId || ''}
-            onChange={e => setForm({ ...form, lessonId: Number(e.target.value), topicId: 0, descriptionId: 0 })}
+            onChange={e => setForm({ ...form, lessonId: Number(e.target.value), topicId: 0 })}
             style={{ marginTop: '12px' }}
           >
             {lessonOptions.map(l => (
@@ -416,7 +414,7 @@ const LessonPlanLayout = () => {
             onChange={e => {
               const topicId = Number(e.target.value)
               const topic = selectedLesson?.topic.find(t => t.id === topicId)
-              setForm({ ...form, topicId, descriptionId: topic?.description?.id ?? 0 })
+              setForm({ ...form, topicId })
             }}
             style={{ marginTop: '16px' }}
           >
@@ -459,11 +457,7 @@ const LessonPlanLayout = () => {
           <Button variant='outlined' onClick={closeDialog}>
             CANCEL
           </Button>
-          <Button
-            variant='contained'
-            onClick={handleSave}
-            disabled={isLoading || !form.lessonId || !form.topicId || !form.descriptionId}
-          >
+          <Button variant='contained' onClick={handleSave} disabled={isLoading || !form.lessonId || !form.topicId}>
             {dialog.mode === 'edit' ? 'UPDATE INFORMATION' : 'SAVE INFORMATION'}
           </Button>
         </DialogActions>
