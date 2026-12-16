@@ -4,26 +4,41 @@ import CustomTextField from '@/@core/components/mui/TextField'
 import CheckSharpIcon from '@mui/icons-material/CheckSharp'
 import SearchSharpIcon from '@mui/icons-material/SearchSharp'
 import ButtonGroup from '@mui/material/ButtonGroup'
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Icon } from '@iconify/react/dist/iconify.js'
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import {
   Button,
   Card,
   CardContent,
   Typography,
   MenuItem,
+  Menu,
   CardActions,
   TextField,
   InputAdornment,
-  createTheme
+  TablePagination
 } from '@mui/material'
+import { useRoomTypeStore } from '@/stores/roomTypeStore'
+import { roomTypeFormTypes, roomTypeTypes } from '@/types/roomType'
+import { errorMessage } from '@/views/errorHandling/error'
 
 const RoomTypeLayout = () => {
   const textFieldRef = useRef<HTMLInputElement>(null)
+  const { roomType, pagination, listOfRoomType, addRoomType, updateRoomType, deleteRoomType, searchRoomType } =
+    useRoomTypeStore()
+
+  const initialForm: roomTypeFormTypes = { id: 0, roomType: '', Description: '' }
+  const [form, setForm] = useState<roomTypeFormTypes>(initialForm)
+  const [search, setSearch] = useState('')
+  const [isSearching, setIsSearching] = useState(false)
+  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
+  const [selected, setSelected] = useState<roomTypeTypes | null>(null)
+
+  useEffect(() => {
+    listOfRoomType(1, pagination.limit)
+  }, [])
 
   const handleFocus = () => {
     if (textFieldRef.current) {
@@ -37,13 +52,60 @@ const RoomTypeLayout = () => {
     }
   }
 
-  const theme = createTheme({
-    palette: {
-      primary: {
-        main: '#1976d2'
-      }
+  const handleSave = async () => {
+    if (!form.roomType?.trim()) {
+      errorMessage('Room type is required.')
+      return
     }
-  })
+    if (form.id) {
+      await updateRoomType(form.id, form)
+    } else {
+      await addRoomType(form)
+    }
+    setForm(initialForm)
+  }
+
+  const handleSearch = async () => {
+    const q = search.trim()
+    if (!q) {
+      setIsSearching(false)
+      await listOfRoomType(1, pagination.limit)
+      return
+    }
+    setIsSearching(true)
+    await searchRoomType(q)
+  }
+
+  const handleMenuOpen = (e: React.MouseEvent<HTMLElement>, item: roomTypeTypes) => {
+    setAnchorEl(e.currentTarget)
+    setSelected(item)
+  }
+
+  const handleMenuClose = () => {
+    setAnchorEl(null)
+  }
+
+  const handleEdit = () => {
+    if (selected) {
+      setForm({ id: selected.id, roomType: selected.roomType, Description: selected.Description || '' })
+    }
+    handleMenuClose()
+  }
+
+  const handleDelete = async () => {
+    handleMenuClose()
+    if (selected && window.confirm('Are you sure you want to delete this room type?')) {
+      await deleteRoomType(selected.id)
+    }
+  }
+
+  const handlePageChange = (newPage: number) => {
+    listOfRoomType(newPage + 1, pagination.limit)
+  }
+
+  const handleRowsPerPageChange = (limit: number) => {
+    listOfRoomType(1, limit)
+  }
 
   return (
     <>
@@ -71,19 +133,33 @@ const RoomTypeLayout = () => {
           <Card sx={{ width: 280, height: 325 }}>
             <CardContent>
               <Typography variant='h6' component='h3'>
-                Add Room Type
+                {form.id ? 'Update Room Type' : 'Add Room Type'}
               </Typography>
               <Typography variant='body2' component='div'>
-                <CustomTextField fullWidth required label='ROOM TYPE' style={{ margin: '20px 0 0 0', width: '100%' }} />
+                <CustomTextField
+                  fullWidth
+                  required
+                  label='ROOM TYPE'
+                  value={form.roomType}
+                  onChange={e => setForm({ ...form, roomType: e.target.value })}
+                  style={{ margin: '20px 0 0 0', width: '100%' }}
+                />
               </Typography>
               <Typography variant='body2' component='div'>
-                <CustomTextField label='DESCRIPTION' multiline rows={3} style={{ marginTop: 20, width: '100%' }} />
+                <CustomTextField
+                  label='DESCRIPTION'
+                  multiline
+                  rows={3}
+                  value={form.Description}
+                  onChange={e => setForm({ ...form, Description: e.target.value })}
+                  style={{ marginTop: 20, width: '100%' }}
+                />
               </Typography>
             </CardContent>
             <CardActions style={{ justifyContent: 'center' }}>
-              <Button variant='contained'>
+              <Button variant='contained' onClick={handleSave}>
                 <CheckSharpIcon style={{ marginRight: 5 }} />
-                SAVE ROOM TYPE
+                {form.id ? 'UPDATE ROOM TYPE' : 'SAVE ROOM TYPE'}
               </Button>
             </CardActions>
           </Card>
@@ -91,7 +167,7 @@ const RoomTypeLayout = () => {
 
         {/* Room Type 2nd card */}
         <div className='roomTypeList mt-4 mx-6' style={{ flex: 1 }}>
-          <Card sx={{ width: '102.65%', height: 275 }}>
+          <Card sx={{ width: '102.65%', minHeight: 275 }}>
             <CardContent>
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <Typography variant='h6' component='h3' style={{ flex: 1, marginRight: '12%' }}>
@@ -105,6 +181,11 @@ const RoomTypeLayout = () => {
                     inputRef={textFieldRef}
                     onFocus={handleFocus}
                     onBlur={handleBlur}
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') handleSearch()
+                    }}
                     InputProps={{
                       startAdornment: (
                         <InputAdornment position='start'>
@@ -218,74 +299,53 @@ const RoomTypeLayout = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td style={{ padding: '5px 15px 5px 25px' }}>Sample 1</td>
-                      <td style={{ padding: '5px 15px 5px 25px' }}>Sample 1</td>
-                      <td style={{ padding: '5px 15px 5px 25px' }}>Sample 1</td>
-                      <td style={{ padding: '5px 15px 5px 25px' }}>
-                        <Button variant='outlined' size='small' style={{ borderRadius: '20px' }}>
-                          SELECT <ArrowDownwardIcon />
-                        </Button>
-                      </td>
-                    </tr>
+                    {roomType.length === 0 ? (
+                      <tr style={{ borderBottom: '1px solid #ddd' }}>
+                        <td colSpan={4} style={{ padding: '5px 15px 5px 25px', textAlign: 'center' }}>
+                          No data found
+                        </td>
+                      </tr>
+                    ) : (
+                      roomType.map((item, index) => (
+                        <tr key={item.id} style={{ borderBottom: '1px solid #ddd' }}>
+                          <td style={{ padding: '5px 15px 5px 25px' }}>
+                            {(pagination.page - 1) * pagination.limit + index + 1}
+                          </td>
+                          <td style={{ padding: '5px 15px 5px 25px' }}>{item.roomType}</td>
+                          <td style={{ padding: '5px 15px 5px 25px' }}>{item.Description}</td>
+                          <td style={{ padding: '5px 15px 5px 25px' }}>
+                            <Button
+                              variant='outlined'
+                              size='small'
+                              style={{ borderRadius: '20px' }}
+                              onClick={e => handleMenuOpen(e, item)}
+                            >
+                              SELECT <ArrowDownwardIcon />
+                            </Button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
+                <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleMenuClose}>
+                  <MenuItem onClick={handleEdit}>Edit</MenuItem>
+                  <MenuItem onClick={handleDelete}>Delete</MenuItem>
+                </Menu>
               </div>
             </CardContent>
             {/* Pagination */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px' }}>
-              <Typography variant='body2' style={{ marginLeft: '16px' }}>
-                Showing 1 to 1 of 1 entries
-              </Typography>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: 'auto',
-                  cursor: 'pointer'
-                }}
-              >
-                <Button
-                  size='small'
-                  style={{
-                    color: 'black',
-                    marginRight: '10px',
-                    padding: '4px 8px',
-                    width: '30px',
-                    minWidth: 'auto',
-                    border: 'none'
-                  }}
-                >
-                  <ArrowBackIcon style={{ fontSize: '16px' }} />
-                </Button>
-                <Typography
-                  variant='body2'
-                  sx={{
-                    color: 'white',
-                    padding: '4px 16px',
-                    borderRadius: '4px',
-                    background: theme.palette.primary.main,
-                    cursor: 'pointer'
-                  }}
-                >
-                  1
-                </Typography>
-                <Button
-                  size='small'
-                  style={{
-                    color: 'black',
-                    marginLeft: '10px',
-                    padding: '4px 8px',
-                    width: '30px',
-                    minWidth: 'auto',
-                    border: 'none'
-                  }}
-                >
-                  <ArrowForwardIcon style={{ transform: 'scale(0.8)' }} />
-                </Button>
-              </div>
-            </div>
+            {!isSearching && (
+              <TablePagination
+                component='div'
+                count={pagination.total}
+                page={Math.max(0, pagination.page - 1)}
+                onPageChange={(_, newPage) => handlePageChange(newPage)}
+                rowsPerPage={pagination.limit}
+                onRowsPerPageChange={e => handleRowsPerPageChange(Number(e.target.value))}
+                rowsPerPageOptions={[10, 25, 50, 100]}
+              />
+            )}
           </Card>
         </div>
       </div>

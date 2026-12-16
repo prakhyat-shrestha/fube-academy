@@ -19,6 +19,7 @@ import Divider from '@mui/material/Divider'
 import { useClassStore } from '@/stores/classStore'
 import { useParentsStore } from '@/stores/parentStore'
 import { useStudentStore } from '@/stores/studentStores'
+import { useStudentGroupStore } from '@/stores/studentGroupStore'
 // Components Imports
 import CustomTextField from '@core/components/mui/TextField'
 import { studentTypes } from '@/types/student'
@@ -39,6 +40,7 @@ import {
 import Parents_and_guardian_Info from './parents_and_guardian_Info'
 import { useFullscreen } from 'react-use'
 import { useSearchParams } from 'next/navigation'
+import { studentGroupTypes } from '@/types/studentGroup'
 
 const studentInitialForm: Partial<studentTypes> = {
   IEMISNumber: '',
@@ -88,6 +90,7 @@ const AddStudent = () => {
   const searchParams = useSearchParams()
   const [classId, setClassId] = useState<number | 'selectClass'>('selectClass')
   const { classes, listOfClass } = useClassStore()
+  const { studentGroup, listOfStudentGroup } = useStudentGroupStore()
   const { student, isLoading, addStudent, listOfStudent, updateStudent } = useStudentStore()
 
   const { listOfParents, parents } = useParentsStore()
@@ -96,7 +99,8 @@ const AddStudent = () => {
     listOfClass()
     listOfParents()
     listOfStudent()
-  }, [listOfClass, listOfParents, listOfStudent])
+    listOfStudentGroup()
+  }, [listOfClass, listOfParents, listOfStudent, listOfStudentGroup])
 
   useEffect(() => {
     if (!idFromUrl || !student?.length) return
@@ -280,11 +284,21 @@ const AddStudent = () => {
                 </Grid>
                 <Grid item xs={12} sm={6}>
                   <CustomTextField
+                    select
+                    required
                     fullWidth
-                    label='Group'
-                    value={formData.group}
+                    label='Select Student Group'
+
+                    value={formData.group ?? ''}
                     onChange={e => setFormData({ ...formData, group: e.target.value })}
-                  />
+                  >
+                    <MenuItem value=''>Select Student Group</MenuItem>
+                    {(studentGroup ?? []).map((sg: studentGroupTypes) => (
+                      <MenuItem value={sg.name} key={sg.id}>
+                        {sg.name}
+                      </MenuItem>
+                    ))}
+                  </CustomTextField>
                 </Grid>
                 <Grid item xs={12} sm={6}>
                   <CustomTextField

@@ -7,19 +7,36 @@ import Button from '@mui/material/Button'
 import CustomTextField from '@/@core/components/mui/TextField'
 import Typography from '@mui/material/Typography'
 import CheckSharpIcon from '@mui/icons-material/CheckSharp'
-import { TextField, InputAdornment } from '@mui/material'
+import { TextField, InputAdornment, TablePagination } from '@mui/material'
 import SearchSharpIcon from '@mui/icons-material/SearchSharp'
 import ButtonGroup from '@mui/material/ButtonGroup'
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Icon } from '@iconify/react/dist/iconify.js'
-import { createTheme } from '@mui/material/styles'
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
+import { useRouteStore } from '@/stores/routeStore'
+import { routeFormTypes, routeTypes } from '@/types/route'
+import { errorMessage } from '@/views/errorHandling/error'
+
+const initialForm: routeFormTypes = { id: 0, name: '', farePrice: '' }
 
 const TransportRouteList = () => {
   const textFieldRef = useRef<HTMLInputElement>(null)
+  const { route, pagination, listOfRoute, addRoute, updateRoute, deleteRoute, searchRoute } = useRouteStore()
+
+  const [form, setForm] = useState<routeFormTypes>(initialForm)
+  const [search, setSearch] = useState('')
+  const isSearching = search.trim() !== ''
+
+  // initial load + search (debounced). Empty search -> normal list
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (isSearching) searchRoute(search.trim())
+      else listOfRoute(1)
+    }, 400)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search])
 
   const handleFocus = () => {
     if (textFieldRef.current) {
@@ -33,13 +50,35 @@ const TransportRouteList = () => {
     }
   }
 
-  const theme = createTheme({
-    palette: {
-      primary: {
-        main: '#1976d2'
-      }
+  const handlePageChange = (newPage: number) => {
+    listOfRoute(newPage + 1, pagination.limit)
+  }
+
+  const handleRowsPerPageChange = (newLimit: number) => {
+    listOfRoute(1, newLimit)
+  }
+
+  const handleReset = () => setForm(initialForm)
+
+  const handleEdit = (item: routeTypes) => {
+    setForm({ id: item.id, name: item.name, farePrice: item.farePrice })
+  }
+
+  const handleDelete = async (id: number) => {
+    if (!window.confirm('Are you sure you want to delete this route?')) return
+    await deleteRoute(id)
+  }
+
+  const handleSave = async () => {
+    if (!form.name?.trim() || !form.farePrice?.trim()) {
+      errorMessage('Route title and fare are required.')
+      return
     }
-  })
+    if (form.id) await updateRoute(form.id, form)
+    else await addRoute(form)
+    handleReset()
+  }
+
   return (
     <>
       <div className='flex '>
@@ -63,30 +102,47 @@ const TransportRouteList = () => {
       <div className='flex' style={{ display: 'flex' }}>
         {/* Add transport route first card */}
         <div className='transportRoute mt-4'>
-          <Card sx={{ width: 280, height: 290 }}>
+          <Card sx={{ width: 280, minHeight: 290 }}>
             <CardContent>
               <Typography variant='h6' component='h3'>
-                Add Route
+                {form.id ? 'Edit Route' : 'Add Route'}
               </Typography>
               <Typography variant='body2' component='div'>
-                <CustomTextField required label='ROUTE TITLE' style={{ marginTop: 20 }} />
+                <CustomTextField
+                  required
+                  label='ROUTE TITLE'
+                  style={{ marginTop: 20 }}
+                  value={form.name}
+                  onChange={e => setForm({ ...form, name: e.target.value })}
+                />
               </Typography>
               <Typography variant='body2' component='div'>
-                <CustomTextField required label='FARE' style={{ marginTop: 20 }} />
+                <CustomTextField
+                  required
+                  label='FARE'
+                  style={{ marginTop: 20 }}
+                  value={form.farePrice}
+                  onChange={e => setForm({ ...form, farePrice: e.target.value })}
+                />
               </Typography>
             </CardContent>
             <CardActions style={{ justifyContent: 'center' }}>
-              <Button variant='contained'>
+              <Button variant='contained' onClick={handleSave}>
                 <CheckSharpIcon style={{ marginRight: 5 }} />
-                SAVE
+                {form.id ? 'UPDATE' : 'SAVE'}
               </Button>
+              {form.id !== 0 && (
+                <Button variant='outlined' color='secondary' onClick={handleReset}>
+                  CANCEL
+                </Button>
+              )}
             </CardActions>
           </Card>
         </div>
 
         {/* Transport Route List 2nd card */}
         <div className='transportRouteList mt-4 mx-6' style={{ flex: 1 }}>
-          <Card sx={{ width: '102.65%', height: 230 }}>
+          <Card sx={{ width: '102.65%', minHeight: 230 }}>
             <CardContent>
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <Typography variant='h6' component='h3' style={{ flex: 1, marginRight: '16%' }}>
@@ -100,6 +156,8 @@ const TransportRouteList = () => {
                     inputRef={textFieldRef}
                     onFocus={handleFocus}
                     onBlur={handleBlur}
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
                     InputProps={{
                       startAdornment: (
                         <InputAdornment position='start'>
@@ -213,70 +271,57 @@ const TransportRouteList = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td style={{ padding: '8px' }}></td>
-                      <td style={{ padding: '8px' }}></td>
-                      <td style={{ padding: '8px' }}>No Data Availabe in Table</td>
-                      <td style={{ padding: '8px' }}></td>
-                    </tr>
+                    {route.length === 0 ? (
+                      <tr style={{ borderBottom: '1px solid #ddd' }}>
+                        <td style={{ padding: '8px' }}></td>
+                        <td style={{ padding: '8px' }}></td>
+                        <td style={{ padding: '8px' }}>No Data Availabe in Table</td>
+                        <td style={{ padding: '8px' }}></td>
+                      </tr>
+                    ) : (
+                      route.map((item, index) => (
+                        <tr key={item.id} style={{ borderBottom: '1px solid #ddd' }}>
+                          <td style={{ padding: '8px' }}>{(pagination.page - 1) * pagination.limit + index + 1}</td>
+                          <td style={{ padding: '8px' }}>{item.name}</td>
+                          <td style={{ padding: '8px' }}>{item.farePrice}</td>
+                          <td style={{ padding: '8px' }}>
+                            <Button
+                              size='small'
+                              title='Edit'
+                              onClick={() => handleEdit(item)}
+                              sx={{ minWidth: 'auto' }}
+                            >
+                              <Icon icon='mdi:pencil-outline' style={{ fontSize: '1.2rem' }} />
+                            </Button>
+                            <Button
+                              size='small'
+                              color='error'
+                              title='Delete'
+                              onClick={() => handleDelete(item.id)}
+                              sx={{ minWidth: 'auto' }}
+                            >
+                              <Icon icon='mdi:delete-outline' style={{ fontSize: '1.2rem' }} />
+                            </Button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
             </CardContent>
             {/* Pagination */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px' }}>
-              <Typography variant='body2' style={{ marginLeft: '16px' }}>
-                Showing 0 to 0 of 0 entries
-              </Typography>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: 'auto',
-                  cursor: 'pointer'
-                }}
-              >
-                <Button
-                  size='small'
-                  style={{
-                    color: 'black',
-                    marginRight: '10px',
-                    padding: '4px 8px',
-                    width: '30px',
-                    minWidth: 'auto',
-                    border: 'none'
-                  }}
-                >
-                  <ArrowBackIcon style={{ fontSize: '16px' }} />
-                </Button>
-                <Typography
-                  variant='body2'
-                  sx={{
-                    color: 'white',
-                    padding: '4px 16px',
-                    borderRadius: '4px',
-                    background: theme.palette.primary.main,
-                    cursor: 'pointer'
-                  }}
-                >
-                  1
-                </Typography>
-                <Button
-                  size='small'
-                  style={{
-                    color: 'black',
-                    marginLeft: '10px',
-                    padding: '4px 8px',
-                    width: '30px',
-                    minWidth: 'auto',
-                    border: 'none'
-                  }}
-                >
-                  <ArrowForwardIcon style={{ transform: 'scale(0.8)' }} />
-                </Button>
-              </div>
-            </div>
+            {!isSearching && (
+              <TablePagination
+                component='div'
+                count={pagination.total}
+                page={Math.max(0, pagination.page - 1)}
+                onPageChange={(_, newPage) => handlePageChange(newPage)}
+                rowsPerPage={pagination.limit}
+                onRowsPerPageChange={e => handleRowsPerPageChange(Number(e.target.value))}
+                rowsPerPageOptions={[10, 25, 50, 100]}
+              />
+            )}
           </Card>
         </div>
       </div>

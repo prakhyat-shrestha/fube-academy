@@ -169,6 +169,10 @@ const VerticalMenu = ({ dictionary, scrollMenu }: Props) => {
         <SubMenu label={dictionary['navigation'].library} icon={<i className='tabler-books' />}>
           <MenuItem href={'/libraryList'}>Booklist</MenuItem>
           <MenuItem href={'/libraryAdd'}>Add Books</MenuItem>
+          <MenuItem href={'/bookCategories'}>Book Categories</MenuItem>
+          <MenuItem href={'/memberList'}>Member List</MenuItem>
+          <MenuItem href={'/issuedBook'}>All Issued Book</MenuItem>
+          <MenuItem href={'/returnBook'}>All issued/ Return Book</MenuItem>
         </SubMenu>
         <SubMenu label={dictionary['navigation'].transport} icon={<i className='tabler-bus' />}>
           <MenuItem href={'/route'}>Routes</MenuItem>

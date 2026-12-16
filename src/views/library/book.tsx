@@ -1,240 +1,532 @@
 'use client'
-import * as React from 'react'
 
-import { styled, useTheme } from '@mui/material/styles'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
-import TableCell, { tableCellClasses } from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
-import TableRow from '@mui/material/TableRow'
-import Paper from '@mui/material/Paper'
-import Box from '@mui/material/Box'
-import IconButton from '@mui/material/IconButton'
-import FirstPageIcon from '@mui/icons-material/FirstPage'
-import KeyboardArrowLeft from '@mui/icons-material/KeyboardArrowLeft'
-import KeyboardArrowRight from '@mui/icons-material/KeyboardArrowRight'
-import LastPageIcon from '@mui/icons-material/LastPage'
-import TableFooter from '@mui/material/TableFooter'
-import TablePagination from '@mui/material/TablePagination'
+import { useEffect, useState } from 'react'
+import {
+  Card,
+  CardContent,
+  Button,
+  IconButton,
+  MenuItem,
+  Typography,
+  Table,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableBody,
+  TablePagination,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+  CircularProgress
+} from '@mui/material'
+import CustomTextField from '@/@core/components/mui/TextField'
+import SearchSharpIcon from '@mui/icons-material/SearchSharp'
+import AddIcon from '@mui/icons-material/Add'
+import EditIcon from '@mui/icons-material/Edit'
+import DeleteIcon from '@mui/icons-material/Delete'
+import Link from 'next/link'
+import { useBookStore } from '@/stores/bookStore'
+// adjust these two to your real store names / fields
+import { useBookCategoriesStore } from '@/stores/bookCategoriesStore'
+import { useSubjectStore } from '@/stores/subjectStore'
+import { bookTypes } from '@/types/book'
+import { errorMessage } from '@/views/errorHandling/error'
 
-import formData from './addbook'
-
-const StyledTableCell = styled(TableCell)(({ theme }) => ({
-  [`&.${tableCellClasses.head}`]: {
-    backgroundColor: theme.palette.common.white,
-    color: theme.palette.common.black
-  },
-  [`&.${tableCellClasses.body}`]: {
-    fontSize: 14
-  }
-}))
-
-const StyledTableRow = styled(TableRow)(({ theme }) => ({
-  '&:nth-of-type(odd)': {
-    backgroundColor: theme.palette.action.hover
-  },
-
-  // hide last border
-  '&:last-child td, &:last-child th': {
-    border: 0
-  }
-}))
-
-interface TablePaginationActionsProps {
-  count: number
-  page: number
-  rowsPerPage: number
-  onPageChange: (event: React.MouseEvent<HTMLButtonElement>, newPage: number) => void
+interface Filters {
+  bookCategoriesId: string
+  subjectId: string
+  search: string
 }
 
-function TablePaginationActions(props: TablePaginationActionsProps) {
-  const theme = useTheme()
-  const { count, page, rowsPerPage, onPageChange } = props
-
-  const handleFirstPageButtonClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-    onPageChange(event, 0)
-  }
-
-  const handleBackButtonClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-    onPageChange(event, page - 1)
-  }
-
-  const handleNextButtonClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-    onPageChange(event, page + 1)
-  }
-
-  const handleLastPageButtonClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-    onPageChange(event, Math.max(0, Math.ceil(count / rowsPerPage) - 1))
-  }
-
-  return (
-    //Pagination
-
-    <Box sx={{ flexShrink: 0, ml: 2.5 }}>
-      <IconButton onClick={handleFirstPageButtonClick} disabled={page === 0} aria-label='first page'>
-        {theme.direction === 'rtl' ? <LastPageIcon /> : <FirstPageIcon />}
-      </IconButton>
-      <IconButton onClick={handleBackButtonClick} disabled={page === 0} aria-label='previous page'>
-        {theme.direction === 'rtl' ? <KeyboardArrowRight /> : <KeyboardArrowLeft />}
-      </IconButton>
-      <IconButton
-        onClick={handleNextButtonClick}
-        disabled={page >= Math.ceil(count / rowsPerPage) - 1}
-        aria-label='next page'
-      >
-        {theme.direction === 'rtl' ? <KeyboardArrowLeft /> : <KeyboardArrowRight />}
-      </IconButton>
-      <IconButton
-        onClick={handleLastPageButtonClick}
-        disabled={page >= Math.ceil(count / rowsPerPage) - 1}
-        aria-label='last page'
-      >
-        {theme.direction === 'rtl' ? <FirstPageIcon /> : <LastPageIcon />}
-      </IconButton>
-    </Box>
-  )
+interface BookForm {
+  title: string
+  bookCategoriesId: string
+  subjectId: string
+  bookNo: string
+  ISBNNo: string
+  publisherName: string
+  authorName: string
+  rackNumber: string
+  quantity: string
+  bookPrice: string
+  description: string
 }
 
-//function define variable type for table rows
+const emptyFilters: Filters = { bookCategoriesId: '', subjectId: '', search: '' }
 
-function createData(
-  sl: string,
-  booktitle: string,
-  isbn: string,
-  catergory: string,
-  publishername: string,
-  authorname: string,
-  quantity: string,
-  price: string,
-  action: string
-) {
-  return { sl, booktitle, isbn, catergory, publishername, authorname, quantity, price, action }
+const emptyForm: BookForm = {
+  title: '',
+  bookCategoriesId: '',
+  subjectId: '',
+  bookNo: '',
+  ISBNNo: '',
+  publisherName: '',
+  authorName: '',
+  rackNumber: '',
+  quantity: '',
+  bookPrice: '',
+  description: ''
 }
 
-//dummy data for above function
+const BookLayout = () => {
+  const { bookCategories, listOfBookCategories } = useBookCategoriesStore()
+  const { subject, listOfSubject } = useSubjectStore()
+  const { book, pagination, isLoading, listOfBook, addBook, updateBook, deleteBook, searchBook } = useBookStore()
 
-const rows = [
-  createData('Test', 'Astronomy', 72882, 'Science', 'Bright Vision', 'Stephen Hawking', 5, 450, 'nothing'),
-  createData('Test', 'Astrophysics', 72883, 'Science', 'Bright Vision', 'Stephen Hawking', 5, 420, 'nothing'),
-  createData(
-    'Test',
-    'Theory of Relativity',
-    72842,
-    'Science',
-    'German Publication',
-    'Albert Einstein',
-    7,
-    350,
-    'nothing'
-  ),
-  createData(
-    'Test',
-    'Rise Against Feminism',
-    11111,
-    'Facts',
-    'Brian Publication',
-    'Brian Kaduwal',
-    5000,
-    10,
-    'nothing'
-  ),
-  createData('Test', 'How to Steal', 72892, 'Art', 'Thinkbook', 'Dark Sighter', 2, 50, 'nothing'),
-  createData('Test', 'Chemistry', 72812, 'Science', 'Bright Vision', 'Madam Curie', 50, 150, 'nothing'),
-  createData('Test', 'Astronomy', 72222, 'Science', 'Bright Vision', 'Stephen Hawking', 5, 450, 'nothing')
-]
+  // search criteria inputs
+  const [form, setForm] = useState<Filters>(emptyFilters)
+  // true while the list shows text-search results (those are not paginated by the API)
+  const [isSearching, setIsSearching] = useState(false)
 
-//function for showing booklist
+  // add / edit dialog (editingId = null -> add, number -> edit)
+  const [open, setOpen] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [bookForm, setBookForm] = useState<BookForm>(emptyForm)
 
-export default function Booklist() {
-  // Retrieve form data from localStorage or state management
+  // delete confirmation
+  const [deleteTarget, setDeleteTarget] = useState<bookTypes | null>(null)
 
-  const [page, setPage] = React.useState(0)
+  useEffect(() => {
+    listOfBookCategories()
+    listOfSubject()
+    // start clean: ignore filters left in the store from a previous visit
+    listOfBook(1, undefined, {})
+  }, [])
 
-  const [rowsPerPage, setRowsPerPage] = React.useState(5)
+  const buildFilters = (f: Filters) => ({
+    bookCategoriesId: f.bookCategoriesId ? Number(f.bookCategoriesId) : undefined,
+    subjectId: f.subjectId ? Number(f.subjectId) : undefined
+  })
 
-  // Avoid a layout jump when reaching the last page with empty rows.
-  const emptyRows = page > 0 ? Math.max(0, (1 + page) * rowsPerPage - rows.length) : 0
+  const handleSearch = async () => {
+    const q = form.search.trim()
 
-  const handleChangePage = (event: React.MouseEvent<HTMLButtonElement> | null, newPage: number) => {
-    setPage(newPage)
+    if (q) {
+      // /book/search only takes q, so category / subject are not applied in this mode
+      setIsSearching(true)
+      await searchBook(q)
+      return
+    }
+
+    setIsSearching(false)
+    await listOfBook(1, pagination.limit, buildFilters(form))
   }
 
-  const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setRowsPerPage(parseInt(event.target.value, 10))
-    setPage(0)
+  const handleReset = async () => {
+    setForm(emptyFilters)
+    setIsSearching(false)
+    await listOfBook(1, pagination.limit, {})
   }
+
+  // server side pagination (TablePagination is 0 based, API is 1 based)
+  const handlePageChange = (newPage: number) => listOfBook(newPage + 1, pagination.limit)
+
+  const handleRowsPerPageChange = (limit: number) => listOfBook(1, limit)
+
+  const openAddDialog = () => {
+    setEditingId(null)
+    setBookForm(emptyForm)
+    setOpen(true)
+  }
+
+  const openEditDialog = (b: bookTypes) => {
+    setEditingId(b.id)
+    setBookForm({
+      title: b.title ?? '',
+      bookCategoriesId: String(b.bookCategoriesId ?? ''),
+      subjectId: String(b.subjectId ?? ''),
+      bookNo: b.bookNo ?? '',
+      ISBNNo: b.ISBNNo ?? '',
+      publisherName: b.publisherName ?? '',
+      authorName: b.authorName ?? '',
+      rackNumber: b.rackNumber ?? '',
+      quantity: b.quantity ?? '',
+      bookPrice: b.bookPrice ?? '',
+      description: b.description ?? ''
+    })
+    setOpen(true)
+  }
+
+  const closeDialog = () => {
+    if (isLoading) return
+    setOpen(false)
+  }
+
+  const handleSave = async () => {
+    if (!bookForm.title.trim()) return errorMessage('Please enter book title.')
+    if (!bookForm.bookCategoriesId) return errorMessage('Please select book category.')
+    if (!bookForm.subjectId) return errorMessage('Please select subject.')
+    if (!bookForm.quantity || Number(bookForm.quantity) < 0) return errorMessage('Please enter a valid quantity.')
+    if (!bookForm.bookPrice || Number(bookForm.bookPrice) < 0) return errorMessage('Please enter a valid price.')
+
+    const payload = {
+      id: editingId ?? 0,
+      title: bookForm.title.trim(),
+      bookCategoriesId: Number(bookForm.bookCategoriesId),
+      subjectId: Number(bookForm.subjectId),
+      bookNo: bookForm.bookNo,
+      ISBNNo: bookForm.ISBNNo,
+      publisherName: bookForm.publisherName,
+      authorName: bookForm.authorName,
+      rackNumber: bookForm.rackNumber,
+      quantity: bookForm.quantity,
+      bookPrice: bookForm.bookPrice,
+      description: bookForm.description
+    }
+
+    if (editingId) {
+      await updateBook(editingId, payload)
+    } else {
+      await addBook(payload)
+    }
+
+    setOpen(false)
+  }
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+
+    await deleteBook(deleteTarget.id)
+
+    // the store reloads the same page; if we just removed its last row, step back one page
+    if (book.length === 1 && pagination.page > 1) {
+      await listOfBook(pagination.page - 1)
+    }
+
+    setDeleteTarget(null)
+  }
+
+  const setField = (key: keyof BookForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setBookForm({ ...bookForm, [key]: e.target.value })
 
   return (
     <>
-      <TableContainer component={Paper}>
-        <Table sx={{ minWidth: 800 }} aria-label='custom pagination table'>
-          <TableHead>
-            <TableRow>
-              <StyledTableCell align='left'> SL</StyledTableCell>
-              <StyledTableCell align='left'>Book Title</StyledTableCell>
-              <StyledTableCell align='left'>ISBN</StyledTableCell>
-              <StyledTableCell align='left'>Catergory</StyledTableCell>
-              <StyledTableCell align='left'>Publisher Name</StyledTableCell>
-              <StyledTableCell align='left'>Authorname</StyledTableCell>
-              <StyledTableCell align='left'>Quantity</StyledTableCell>
-              <StyledTableCell align='left'>Price</StyledTableCell>
-            </TableRow>
-          </TableHead>
+      <div className='flex'>
+        <Typography variant='h6' component='h4'>
+          Books
+        </Typography>
+        <nav style={{ marginLeft: 'auto' }}>
+          <Typography variant='h6' component='h4' style={{ display: 'flex', alignItems: 'center' }}>
+            <Link href='#' style={{ marginRight: '25px' }}>
+              Dashboard
+            </Link>
+            <span style={{ marginRight: '10px' }}>|</span>
+            <Link href='#' style={{ marginRight: '25px' }}>
+              Library
+            </Link>
+            <span style={{ marginRight: '25px' }}>|</span>
+            <Link href='#'>Books</Link>
+          </Typography>
+        </nav>
+      </div>
 
-          <TableBody>
-            {(rowsPerPage > 0 ? rows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage) : rows).map(row => (
-              <TableRow key={row.name}>
-                <StyledTableCell align='left'>{row.sl}</StyledTableCell>
-                <StyledTableCell align='left'>{row.booktitle}</StyledTableCell>
-                <StyledTableCell align='left'>{row.isbn}</StyledTableCell>
-                <StyledTableCell align='left'>{row.catergory}</StyledTableCell>
-                <StyledTableCell align='left'>{row.publishername}</StyledTableCell>
-                <StyledTableCell align='left'>{row.authorname}</StyledTableCell>
-                <StyledTableCell align='left'>{row.quantity}</StyledTableCell>
-                <StyledTableCell align='left'>{row.price}</StyledTableCell>
-              </TableRow>
-            ))}
-            <TableRow key={formData.sl}>
-              <StyledTableCell align='left'>{formData.booktitle}</StyledTableCell>
-              <StyledTableCell align='left'>{formData.isbn}</StyledTableCell>
-              <StyledTableCell align='left'>{formData.catergory}</StyledTableCell>
-              <StyledTableCell align='left'>{formData.publishername}</StyledTableCell>
-              <StyledTableCell align='left'>{formData.authorname}</StyledTableCell>
-              <StyledTableCell align='left'>{formData.quantity}</StyledTableCell>
-              <StyledTableCell align='left'>{formData.price}</StyledTableCell>
-            </TableRow>
+      <div className='book mt-4' style={{ flex: 1 }}>
+        <Card sx={{ width: '100%' }}>
+          <CardContent>
+            <div style={{ marginBottom: '15px' }}>
+              <Typography variant='h6' component='h4'>
+                Select Criteria
+              </Typography>
+            </div>
 
-            {emptyRows > 0 && (
-              <TableRow style={{ height: 53 * emptyRows }}>
-                <TableCell colSpan={6} />
-              </TableRow>
-            )}
-          </TableBody>
-          <TableFooter>
-            <TableRow>
-              <TablePagination
-                rowsPerPageOptions={[5, 10, 25, { label: 'All', value: -1 }]}
-                colSpan={3}
-                count={rows.length}
-                rowsPerPage={rowsPerPage}
-                page={page}
-                slotProps={{
-                  select: {
-                    inputProps: {
-                      'aria-label': 'rows per page'
-                    },
-                    native: true
-                  }
-                }}
-                onPageChange={handleChangePage}
-                onRowsPerPageChange={handleChangeRowsPerPage}
-                ActionsComponent={TablePaginationActions}
+            <div className='container' style={{ display: 'flex', alignItems: 'center', gap: '30px' }}>
+              <CustomTextField
+                select
+                fullWidth
+                label='BOOK CATEGORY'
+                value={form.bookCategoriesId}
+                onChange={e => setForm({ ...form, bookCategoriesId: e.target.value })}
+                style={{ width: '40%' }}
+              >
+                <MenuItem value=''>
+                  <span>All Categories</span>
+                </MenuItem>
+                {bookCategories?.map(c => (
+                  <MenuItem key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </MenuItem>
+                ))}
+              </CustomTextField>
+
+              <CustomTextField
+                select
+                fullWidth
+                label='SUBJECT'
+                value={form.subjectId}
+                onChange={e => setForm({ ...form, subjectId: e.target.value })}
+                style={{ width: '40%' }}
+              >
+                <MenuItem value=''>
+                  <span>All Subjects</span>
+                </MenuItem>
+                {subject?.map(s => (
+                  <MenuItem key={s.id} value={String(s.id)}>
+                    {s.name}
+                  </MenuItem>
+                ))}
+              </CustomTextField>
+
+              <CustomTextField
+                fullWidth
+                label='SEARCH BOOK'
+                placeholder='Title, author, ISBN...'
+                value={form.search}
+                onChange={e => setForm({ ...form, search: e.target.value })}
+                onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                style={{ width: '40%' }}
               />
-            </TableRow>
-          </TableFooter>
-        </Table>
-      </TableContainer>
+            </div>
+
+            <div
+              className='container mt-6'
+              style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-end', gap: '15px' }}
+            >
+              <Button variant='outlined' color='secondary' onClick={handleReset} disabled={isLoading}>
+                RESET
+              </Button>
+              <Button variant='contained' startIcon={<SearchSharpIcon />} onClick={handleSearch} disabled={isLoading}>
+                SEARCH
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card sx={{ width: '100%', marginTop: '20px' }}>
+          <CardContent>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '15px'
+              }}
+            >
+              <Typography variant='h6' component='h4'>
+                Book List ({isSearching ? book.length : pagination.total})
+              </Typography>
+
+              <Button variant='contained' startIcon={<AddIcon />} onClick={openAddDialog}>
+                ADD BOOK
+              </Button>
+            </div>
+
+            <Table size='small'>
+              <TableHead>
+                <TableRow>
+                  <TableCell>TITLE</TableCell>
+                  <TableCell>CATEGORY</TableCell>
+                  <TableCell>SUBJECT</TableCell>
+                  <TableCell>BOOK NO</TableCell>
+                  <TableCell>ISBN</TableCell>
+                  <TableCell>AUTHOR</TableCell>
+                  <TableCell>PUBLISHER</TableCell>
+                  <TableCell>RACK</TableCell>
+                  <TableCell align='center'>QTY</TableCell>
+                  <TableCell align='right'>PRICE</TableCell>
+                  <TableCell align='center'>ACTIONS</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {isLoading && book.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={11} align='center'>
+                      <CircularProgress size={22} />
+                    </TableCell>
+                  </TableRow>
+                ) : book.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={11} align='center'>
+                      No books found.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  book.map(b => (
+                    <TableRow key={b.id} hover>
+                      <TableCell>{b.title}</TableCell>
+                      <TableCell>{b.bookCategories?.name}</TableCell>
+                      <TableCell>{b.subject?.name}</TableCell>
+                      <TableCell>{b.bookNo}</TableCell>
+                      <TableCell>{b.ISBNNo}</TableCell>
+                      <TableCell>{b.authorName}</TableCell>
+                      <TableCell>{b.publisherName}</TableCell>
+                      <TableCell>{b.rackNumber}</TableCell>
+                      <TableCell align='center'>{b.quantity}</TableCell>
+                      <TableCell align='right'>{b.bookPrice}</TableCell>
+                      <TableCell align='center' sx={{ whiteSpace: 'nowrap' }}>
+                        <IconButton size='small' title='Edit' onClick={() => openEditDialog(b)}>
+                          <EditIcon fontSize='small' />
+                        </IconButton>
+                        <IconButton size='small' color='error' title='Delete' onClick={() => setDeleteTarget(b)}>
+                          <DeleteIcon fontSize='small' />
+                        </IconButton>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+
+            {!isSearching && (
+              <TablePagination
+                component='div'
+                count={pagination.total}
+                page={Math.max(0, pagination.page - 1)}
+                onPageChange={(_, newPage) => handlePageChange(newPage)}
+                rowsPerPage={pagination.limit}
+                onRowsPerPageChange={e => handleRowsPerPageChange(Number(e.target.value))}
+                rowsPerPageOptions={[10, 25, 50, 100]}
+              />
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* ---- Add / Edit Book Dialog ---- */}
+      <Dialog open={open} onClose={closeDialog} fullWidth maxWidth='md'>
+        <DialogTitle>{editingId ? 'Edit Book' : 'Add Book'}</DialogTitle>
+        <DialogContent>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, 1fr)',
+              gap: '20px',
+              marginTop: '8px'
+            }}
+          >
+            <CustomTextField
+              required
+              fullWidth
+              label='BOOK TITLE'
+              value={bookForm.title}
+              onChange={setField('title')}
+            />
+
+            <CustomTextField
+              select
+              required
+              fullWidth
+              label='BOOK CATEGORY'
+              value={bookForm.bookCategoriesId}
+              onChange={setField('bookCategoriesId')}
+            >
+              <MenuItem value=''>
+                <span>Select Category*</span>
+              </MenuItem>
+              {bookCategories?.map(c => (
+                <MenuItem key={c.id} value={String(c.id)}>
+                  {c.name}
+                </MenuItem>
+              ))}
+            </CustomTextField>
+
+            <CustomTextField
+              select
+              required
+              fullWidth
+              label='SUBJECT'
+              value={bookForm.subjectId}
+              onChange={setField('subjectId')}
+            >
+              <MenuItem value=''>
+                <span>Select Subject*</span>
+              </MenuItem>
+              {subject?.map(s => (
+                <MenuItem key={s.id} value={String(s.id)}>
+                  {s.name}
+                </MenuItem>
+              ))}
+            </CustomTextField>
+
+            <CustomTextField fullWidth label='BOOK NO' value={bookForm.bookNo} onChange={setField('bookNo')} />
+            <CustomTextField fullWidth label='ISBN NO' value={bookForm.ISBNNo} onChange={setField('ISBNNo')} />
+            <CustomTextField
+              fullWidth
+              label='AUTHOR NAME'
+              value={bookForm.authorName}
+              onChange={setField('authorName')}
+            />
+            <CustomTextField
+              fullWidth
+              label='PUBLISHER NAME'
+              value={bookForm.publisherName}
+              onChange={setField('publisherName')}
+            />
+            <CustomTextField
+              fullWidth
+              label='RACK NUMBER'
+              value={bookForm.rackNumber}
+              onChange={setField('rackNumber')}
+            />
+            <CustomTextField
+              required
+              fullWidth
+              type='number'
+              label='QUANTITY'
+              value={bookForm.quantity}
+              onChange={setField('quantity')}
+            />
+            <CustomTextField
+              required
+              fullWidth
+              type='number'
+              label='BOOK PRICE'
+              value={bookForm.bookPrice}
+              onChange={setField('bookPrice')}
+            />
+            <div style={{ gridColumn: '1 / -1' }}>
+              <CustomTextField
+                fullWidth
+                multiline
+                rows={3}
+                label='DESCRIPTION'
+                value={bookForm.description}
+                onChange={setField('description')}
+              />
+            </div>
+          </div>
+        </DialogContent>
+        <DialogActions sx={{ padding: '16px 24px' }}>
+          <Button variant='outlined' color='secondary' onClick={closeDialog} disabled={isLoading}>
+            CANCEL
+          </Button>
+          <Button
+            variant='contained'
+            onClick={handleSave}
+            disabled={isLoading}
+            startIcon={isLoading ? <CircularProgress size={18} color='inherit' /> : undefined}
+          >
+            {editingId ? 'UPDATE' : 'SAVE'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ---- Delete Confirmation Dialog ---- */}
+      <Dialog open={!!deleteTarget} onClose={() => !isLoading && setDeleteTarget(null)} fullWidth maxWidth='xs'>
+        <DialogTitle>Delete Book</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Are you sure you want to delete <b>{deleteTarget?.title}</b>? This action cannot be undone.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ padding: '16px 24px' }}>
+          <Button variant='outlined' color='secondary' onClick={() => setDeleteTarget(null)} disabled={isLoading}>
+            CANCEL
+          </Button>
+          <Button
+            variant='contained'
+            color='error'
+            onClick={handleDelete}
+            disabled={isLoading}
+            startIcon={isLoading ? <CircularProgress size={18} color='inherit' /> : <DeleteIcon />}
+          >
+            DELETE
+          </Button>
+        </DialogActions>
+      </Dialog>
     </>
   )
 }
+
+export default BookLayout

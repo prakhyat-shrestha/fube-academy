@@ -1,338 +1,383 @@
 'use client'
-import * as React from 'react'
-import Card from '@mui/material/Card'
-import CardActions from '@mui/material/CardActions'
-import CardContent from '@mui/material/CardContent'
-import Button from '@mui/material/Button'
-import CustomTextField from '@/@core/components/mui/TextField'
-import Typography from '@mui/material/Typography'
-import CheckSharpIcon from '@mui/icons-material/CheckSharp'
-import { TextField, InputAdornment, MenuItem } from '@mui/material'
-import SearchSharpIcon from '@mui/icons-material/SearchSharp'
-import ButtonGroup from '@mui/material/ButtonGroup'
-import { useRef } from 'react'
+
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+
+import Card from '@mui/material/Card'
+import CardContent from '@mui/material/CardContent'
+import CardActions from '@mui/material/CardActions'
+import Button from '@mui/material/Button'
+import ButtonGroup from '@mui/material/ButtonGroup'
+import Typography from '@mui/material/Typography'
+import Menu from '@mui/material/Menu'
+import MenuItem from '@mui/material/MenuItem'
+import Table from '@mui/material/Table'
+import TableHead from '@mui/material/TableHead'
+import TableBody from '@mui/material/TableBody'
+import TableRow from '@mui/material/TableRow'
+import TableCell from '@mui/material/TableCell'
+import Pagination from '@mui/material/Pagination'
+import CircularProgress from '@mui/material/CircularProgress'
+import { TextField, InputAdornment } from '@mui/material'
+import CheckSharpIcon from '@mui/icons-material/CheckSharp'
+import SearchSharpIcon from '@mui/icons-material/SearchSharp'
+import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
 import { Icon } from '@iconify/react/dist/iconify.js'
-import { createTheme } from '@mui/material/styles'
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
+
+import CustomTextField from '@/@core/components/mui/TextField'
+import { feesTypeTypes } from '@/types/feesType'
+import { useFeesTypeStore } from '@/stores/feesTypeStore'
+import { useFeesGroupStore } from '@/stores/feesGroupStores'
+type FormState = {
+  name: string
+  feesGroupId: number | ''
+  description: string
+}
+
+const emptyForm: FormState = { name: '', feesGroupId: '', description: '' }
 
 const FeesTypeList = () => {
-  const textFieldRef = useRef<HTMLInputElement>(null)
+  const {
+    feesType,
+    isLoading,
+    pagination,
+    listOfFeesType,
+    addFeesType,
+    updateFeesType,
+    deleteFeesType,
+    searchFeesType
+  } = useFeesTypeStore()
 
-  const handleFocus = () => {
-    if (textFieldRef.current) {
-      textFieldRef.current.placeholder = ''
+  // Assumed shape: { feesGroup: { id: number; name: string }[]; listOfFeesGroup: () => Promise<void> }
+  const { feesGroup, listOfFeesGroup } = useFeesGroupStore()
+
+  const [form, setForm] = useState<FormState>(emptyForm)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [submitted, setSubmitted] = useState(false)
+
+  const [search, setSearch] = useState('')
+  const [searchResults, setSearchResults] = useState<feesTypeTypes[] | null>(null)
+
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
+  const [activeRow, setActiveRow] = useState<feesTypeTypes | null>(null)
+
+  const searchRef = useRef(searchFeesType)
+  searchRef.current = searchFeesType
+
+  // Initial load
+  useEffect(() => {
+    listOfFeesType(1, pagination.limit)
+    listOfFeesGroup()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Debounced search
+  useEffect(() => {
+    const q = search.trim()
+    if (!q) {
+      setSearchResults(null)
+      return
     }
+    const t = setTimeout(async () => {
+      const data = await searchRef.current(q)
+      setSearchResults(data ?? [])
+    }, 400)
+    return () => clearTimeout(t)
+  }, [search])
+
+  const rows = searchResults ?? feesType
+  const isSearching = searchResults !== null
+
+  /* ---------- form handlers ---------- */
+  const handleChange = (field: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = field === 'feesGroupId' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value
+    setForm(prev => ({ ...prev, [field]: value }))
   }
 
-  const handleBlur = () => {
-    if (textFieldRef.current && textFieldRef.current.value === '') {
-      textFieldRef.current.placeholder = 'SEARCH'
-    }
+  const resetForm = () => {
+    setForm(emptyForm)
+    setEditingId(null)
+    setSubmitted(false)
   }
 
-  const theme = createTheme({
-    palette: {
-      primary: {
-        main: '#1976d2'
-      }
+  const handleSave = async () => {
+    setSubmitted(true)
+    if (!form.name.trim() || form.feesGroupId === '') return
+
+    const payload: Partial<feesTypeTypes> = {
+      name: form.name.trim(),
+      feesGroupId: form.feesGroupId as number,
+      description: form.description.trim() || null
     }
-  })
+
+    if (editingId) await updateFeesType(editingId, payload)
+    else await addFeesType(payload)
+
+    resetForm()
+  }
+
+  /* ---------- row actions ---------- */
+  const openMenu = (e: React.MouseEvent<HTMLElement>, row: feesTypeTypes) => {
+    setMenuAnchor(e.currentTarget)
+    setActiveRow(row)
+  }
+
+  const closeMenu = () => {
+    setMenuAnchor(null)
+    setActiveRow(null)
+  }
+
+  const handleEdit = () => {
+    if (!activeRow) return
+    setEditingId(activeRow.id)
+    setForm({
+      name: activeRow.name,
+      feesGroupId: activeRow.feesGroupId,
+      description: activeRow.description ?? ''
+    })
+    setSubmitted(false)
+    closeMenu()
+  }
+
+  const handleDelete = async () => {
+    if (!activeRow) return
+    const row = activeRow
+    closeMenu()
+    if (!window.confirm(`Delete "${row.name}"?`)) return
+    await deleteFeesType(row.id)
+    if (editingId === row.id) resetForm()
+  }
+
+  /* ---------- pagination ---------- */
+  const from = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1
+  const to = Math.min(pagination.page * pagination.limit, pagination.total)
 
   return (
     <>
-      <div className='flex '>
+      {/* Header + breadcrumb */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <Typography variant='h6' component='h3'>
           Fees Type
         </Typography>
-        <nav style={{ marginLeft: '70.9%' }}>
-          <Typography variant='h6' component='h3' style={{ display: 'flex', alignItems: 'center' }}>
-            <Link href='#' style={{ marginRight: '25px' }}>
-              Dashboard
-            </Link>
-            <span style={{ marginRight: '10px' }}>|</span>
-            <Link href='#' style={{ marginRight: '25px' }}>
-              Fees
-            </Link>
-            <span style={{ marginRight: '25px' }}>|</span>
+        <nav>
+          <Typography variant='body1' component='div' style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <Link href='#'>Dashboard</Link>
+            <span>|</span>
+            <Link href='#'>Fees</Link>
+            <span>|</span>
             <Link href='#'>Fees Type</Link>
           </Typography>
         </nav>
       </div>
-      <div className='flex' style={{ display: 'flex' }}>
-        {/* Add fees group first card */}
-        <div className='feesGroup mt-4'>
-          <Card sx={{ width: 280, height: 440 }}>
-            <CardContent>
-              <Typography variant='h6' component='h3'>
-                Add Fees Type
-              </Typography>
 
-              <Typography variant='body2' component='div'>
-                <CustomTextField required label='NAME' style={{ marginTop: 20, width: '100%' }} />
-              </Typography>
+      <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }} className='mt-4'>
+        {/* ---------- Add / Edit card ---------- */}
+        <Card sx={{ width: 300, flexShrink: 0 }}>
+          <CardContent>
+            <Typography variant='h6' component='h3'>
+              {editingId ? 'Edit Fees Type' : 'Add Fees Type'}
+            </Typography>
 
-              <Typography variant='body2' component='div'>
-                <CustomTextField
-                  select
-                  fullWidth
-                  defaultValue='Fees Group'
-                  label='FEES GROUP *'
-                  id='custom-select'
-                  style={{ marginTop: 20 }}
-                >
-                  <CustomTextField placeholder='Search...' style={{ padding: '0 0 8px 6px' }} />
-                  <MenuItem value='Fees Group'>
-                    <span style={{ fontStyle: 'normal' }}>Fees Group</span>
-                  </MenuItem>
-                  <MenuItem value={'School Fee'}>School Fee</MenuItem>
-                  <MenuItem value={'Plus Two Fee'}>Plus Two Fee</MenuItem>
-                  <MenuItem value={'Bachelor Fee'}>Bachelor Fee</MenuItem>
-                </CustomTextField>
-              </Typography>
+            <CustomTextField
+              required
+              fullWidth
+              label='NAME'
+              value={form.name}
+              onChange={handleChange('name')}
+              error={submitted && !form.name.trim()}
+              helperText={submitted && !form.name.trim() ? 'Name is required' : ''}
+              style={{ marginTop: 20 }}
+            />
 
-              <Typography variant='body2' component='div'>
-                <CustomTextField
-                  label='DESCRIPTION'
-                  multiline
-                  rows={4}
-                  style={{ marginTop: 20, width: '100%' }} // Ensure consistent width
-                />
-              </Typography>
-            </CardContent>
-            <CardActions style={{ justifyContent: 'center' }}>
-              <Button variant='contained'>
-                <CheckSharpIcon style={{ marginRight: 5 }} />
-                SAVE
+            <CustomTextField
+              select
+              required
+              fullWidth
+              label='FEES GROUP'
+              value={form.feesGroupId}
+              onChange={handleChange('feesGroupId')}
+              error={submitted && form.feesGroupId === ''}
+              helperText={submitted && form.feesGroupId === '' ? 'Select a fees group' : ''}
+              SelectProps={{ displayEmpty: true }}
+              style={{ marginTop: 20 }}
+            >
+              <MenuItem value='' disabled>
+                Select fees group
+              </MenuItem>
+              {feesGroup.map(g => (
+                <MenuItem key={g.id} value={g.id}>
+                  {g.name}
+                </MenuItem>
+              ))}
+            </CustomTextField>
+
+            <CustomTextField
+              fullWidth
+              multiline
+              rows={4}
+              label='DESCRIPTION'
+              value={form.description}
+              onChange={handleChange('description')}
+              style={{ marginTop: 20 }}
+            />
+          </CardContent>
+
+          <CardActions style={{ justifyContent: 'center', gap: 8, paddingBottom: 16 }}>
+            <Button variant='contained' onClick={handleSave} disabled={isLoading}>
+              {isLoading ? (
+                <CircularProgress size={18} sx={{ mr: 1 }} color='inherit' />
+              ) : (
+                <CheckSharpIcon sx={{ mr: 1 }} />
+              )}
+              {editingId ? 'UPDATE' : 'SAVE'}
+            </Button>
+            {editingId && (
+              <Button variant='outlined' color='secondary' onClick={resetForm}>
+                CANCEL
               </Button>
-            </CardActions>
-          </Card>
-        </div>
+            )}
+          </CardActions>
+        </Card>
 
-        {/* Fees Group list 2nd card */}
-        <div className='feesList mt-4 mx-6' style={{ flex: 1 }}>
-          <Card sx={{ width: '102%', height: '105%' }}>
-            <CardContent>
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <Typography variant='h6' component='h3' style={{ flex: 1, marginRight: '16%' }}>
-                  Fees Group List
-                </Typography>
-                <div style={{ flexGrow: 1 }}>
-                  <TextField
-                    id='standard-search'
-                    variant='standard'
-                    placeholder='SEARCH'
-                    inputRef={textFieldRef}
-                    onFocus={handleFocus}
-                    onBlur={handleBlur}
-                    InputProps={{
-                      startAdornment: (
-                        <InputAdornment position='start'>
-                          <SearchSharpIcon />
-                        </InputAdornment>
-                      )
-                    }}
-                  />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'center' }}>
-                  <ButtonGroup
-                    variant='outlined'
-                    aria-label='Basic button group'
-                    sx={{
-                      '& .MuiButton-root': {
-                        fontSize: '1.2rem',
-                        padding: '4px 8px',
-                        backgroundColor: 'transparent',
-                        borderColor: 'currentColor',
-                        color: 'currentColor',
-                        '&:hover': {
-                          backgroundColor: 'rgba(0, 0, 0, 0.08)',
-                          borderColor: 'currentColor'
-                        },
-                        boxShadow: 'none'
-                      }
-                    }}
-                  >
-                    <Button title='Copy Table'>
-                      <Icon icon='material-symbols:file-copy-outline-sharp' />
-                    </Button>
-                    <Button title='Export to Excel'>
-                      <Icon icon='mdi:file-excel-outline' />
-                    </Button>
-                    <Button title='Export to CSV'>
-                      <Icon icon='mdi:file-document-outline' />
-                    </Button>
-                    <Button title='Export to PDF'>
-                      <Icon icon='mdi:file-pdf-outline' />
-                    </Button>
-                    <Button title='Print'>
-                      <Icon icon='fa:print' style={{ fontSize: '1rem' }} />
-                    </Button>
-                    <Button title='Action'>
-                      <Icon
-                        icon='mdi:table'
-                        style={{
-                          fontSize: '1.3rem'
-                        }}
-                      />
-                    </Button>
-                  </ButtonGroup>
-                </div>
-              </div>
-              {/* Table */}
-              <div style={{ marginTop: '20px' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr>
-                      <th
-                        style={{
-                          padding: '8px',
-                          textAlign: 'left',
-                          backgroundColor: 'lightgray',
-                          borderRadius: '5px 0 0 5px',
-                          position: 'relative' // Required for rounded corners
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center' }}>
-                          <ArrowDownwardIcon style={{ marginRight: '8px' }} />
-                          <span>Name</span>
-                        </div>
-                      </th>
-                      <th
-                        style={{
-                          padding: '8px',
-                          textAlign: 'left',
-                          backgroundColor: 'lightgray'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center' }}>
-                          <ArrowDownwardIcon style={{ marginRight: '8px' }} />
-                          <span>Description</span>
-                        </div>
-                      </th>
-                      <th
-                        style={{
-                          padding: '8px',
-                          textAlign: 'left',
-                          backgroundColor: 'lightgray',
-                          borderRadius: '0 5px 5px 0'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center' }}>
-                          <ArrowDownwardIcon style={{ marginRight: '8px' }} />
-                          <span>Action</span>
-                        </div>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td style={{ padding: '8px' }}>Sample Name 1</td>
-                      <td style={{ padding: '8px' }}>Sample Description 1</td>
-                      <td style={{ padding: '5px' }}>
-                        <Button variant='outlined' size='small' style={{ borderRadius: '20px' }}>
-                          SELECT <ArrowDownwardIcon />
-                        </Button>
-                      </td>
-                    </tr>
-                    <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td style={{ padding: '8px' }}>Sample Name 2</td>
-                      <td style={{ padding: '8px' }}>Sample Description 2</td>
-                      <td style={{ padding: '5px' }}>
-                        <Button variant='outlined' size='small' style={{ borderRadius: '20px' }}>
-                          SELECT <ArrowDownwardIcon />
-                        </Button>
-                      </td>
-                    </tr>
-                    <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td style={{ padding: '8px' }}>Sample Name 3</td>
-                      <td style={{ padding: '8px' }}>Sample Description 3</td>
-                      <td style={{ padding: '5px' }}>
-                        <Button variant='outlined' size='small' style={{ borderRadius: '20px' }}>
-                          SELECT <ArrowDownwardIcon />
-                        </Button>
-                      </td>
-                    </tr>
-                    <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td style={{ padding: '8px' }}>Sample Name 4</td>
-                      <td style={{ padding: '8px' }}>Sample Description 4</td>
-                      <td style={{ padding: '5px' }}>
-                        <Button variant='outlined' size='small' style={{ borderRadius: '20px' }}>
-                          SELECT <ArrowDownwardIcon />
-                        </Button>
-                      </td>
-                    </tr>
-                    <tr style={{ borderBottom: '1px solid #ddd' }}>
-                      <td style={{ padding: '8px' }}>Sample Name 5</td>
-                      <td style={{ padding: '8px' }}>Sample Description 5</td>
-                      <td style={{ padding: '5px' }}>
-                        <Button variant='outlined' size='small' style={{ borderRadius: '20px' }}>
-                          SELECT <ArrowDownwardIcon />
-                        </Button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-            {/* Pagination */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px' }}>
-              <Typography variant='body2' style={{ marginLeft: '16px' }}>
-                Showing 1 to 3 of 3 entries
+        {/* ---------- List card ---------- */}
+        <Card sx={{ flex: 1, minWidth: 320 }}>
+          <CardContent>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+              <Typography variant='h6' component='h3' style={{ flex: 1 }}>
+                Fees Type List
               </Typography>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: 'auto',
-                  cursor: 'pointer'
+
+              <TextField
+                variant='standard'
+                placeholder='SEARCH'
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position='start'>
+                      <SearchSharpIcon />
+                    </InputAdornment>
+                  )
+                }}
+              />
+
+              <ButtonGroup
+                variant='outlined'
+                aria-label='Table actions'
+                sx={{
+                  '& .MuiButton-root': {
+                    fontSize: '1.2rem',
+                    padding: '4px 8px',
+                    backgroundColor: 'transparent',
+                    borderColor: 'currentColor',
+                    color: 'currentColor',
+                    boxShadow: 'none',
+                    '&:hover': { backgroundColor: 'action.hover', borderColor: 'currentColor' }
+                  }
                 }}
               >
-                <Button
-                  size='small'
-                  style={{
-                    color: 'black',
-                    marginRight: '10px',
-                    padding: '4px 8px',
-                    width: '30px',
-                    minWidth: 'auto',
-                    border: 'none'
-                  }}
-                >
-                  <ArrowBackIcon style={{ fontSize: '16px' }} />
+                <Button title='Copy Table'>
+                  <Icon icon='material-symbols:file-copy-outline-sharp' />
                 </Button>
-                <Typography
-                  variant='body2'
-                  sx={{
-                    color: 'white',
-                    padding: '4px 16px',
-                    borderRadius: '4px',
-                    background: theme.palette.primary.main,
-                    cursor: 'pointer'
-                  }}
-                >
-                  1
-                </Typography>
-                <Button
-                  size='small'
-                  style={{
-                    color: 'black',
-                    marginLeft: '10px',
-                    padding: '4px 8px',
-                    width: '30px',
-                    minWidth: 'auto',
-                    border: 'none'
-                  }}
-                >
-                  <ArrowForwardIcon style={{ transform: 'scale(0.8)' }} />
+                <Button title='Export to Excel'>
+                  <Icon icon='mdi:file-excel-outline' />
                 </Button>
-              </div>
+                <Button title='Export to CSV'>
+                  <Icon icon='mdi:file-document-outline' />
+                </Button>
+                <Button title='Export to PDF'>
+                  <Icon icon='mdi:file-pdf-outline' />
+                </Button>
+                <Button title='Print'>
+                  <Icon icon='fa:print' style={{ fontSize: '1rem' }} />
+                </Button>
+                <Button title='Column visibility'>
+                  <Icon icon='mdi:table' style={{ fontSize: '1.3rem' }} />
+                </Button>
+              </ButtonGroup>
             </div>
-          </Card>
-        </div>
+
+            {/* Table */}
+            <div style={{ marginTop: 20, overflowX: 'auto' }}>
+              <Table size='small'>
+                <TableHead>
+                  <TableRow sx={{ backgroundColor: 'action.hover' }}>
+                    <TableCell>Name</TableCell>
+                    <TableCell>Fees Group</TableCell>
+                    <TableCell>Description</TableCell>
+                    <TableCell align='right'>Action</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {isLoading && rows.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={4} align='center'>
+                        <CircularProgress size={24} />
+                      </TableCell>
+                    </TableRow>
+                  ) : rows.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={4} align='center'>
+                        {isSearching ? 'No fees type matches your search.' : 'No fees type added yet.'}
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    rows.map(row => (
+                      <TableRow key={row.id} hover selected={row.id === editingId}>
+                        <TableCell>{row.name}</TableCell>
+                        <TableCell>{row.feesGroup?.name ?? '-'}</TableCell>
+                        <TableCell>{row.description || '-'}</TableCell>
+                        <TableCell align='right'>
+                          <Button
+                            variant='outlined'
+                            size='small'
+                            sx={{ borderRadius: '20px' }}
+                            endIcon={<ArrowDropDownIcon />}
+                            onClick={e => openMenu(e, row)}
+                          >
+                            SELECT
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+
+            <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={closeMenu}>
+              <MenuItem onClick={handleEdit}>Edit</MenuItem>
+              <MenuItem onClick={handleDelete} sx={{ color: 'error.main' }}>
+                Delete
+              </MenuItem>
+            </Menu>
+          </CardContent>
+
+          {/* Footer / pagination (hidden while showing search results) */}
+          {!isSearching && (
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+                padding: 16
+              }}
+            >
+              <Typography variant='body2'>
+                Showing {from} to {to} of {pagination.total} entries
+              </Typography>
+              <Pagination
+                color='primary'
+                shape='rounded'
+                count={pagination.totalPages}
+                page={pagination.page}
+                onChange={(_, page) => listOfFeesType(page, pagination.limit)}
+              />
+            </div>
+          )}
+        </Card>
       </div>
     </>
   )
